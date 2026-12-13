@@ -1,8 +1,12 @@
+import os
+import re
 from pathlib import Path
 from typing import Annotated
 
 import ijson
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -12,11 +16,36 @@ from .replays import ReplayStore
 
 
 ROOT = Path(__file__).resolve().parents[1]
+HASHED_ASSET = re.compile(r"/assets/[\w.-]+-[\w-]{8,}\.[\w]+", re.ASCII)
+
+
+class FrontendFiles(StaticFiles):
+    def __init__(self, **options):
+        super().__init__(**options)
+        self.compressed = GZipMiddleware(super().__call__, minimum_size=1024, compresslevel=5)
+
+    async def __call__(self, scope, receive, send):
+        text_asset = scope["path"].endswith((".css", ".js", ".svg"))
+        if text_asset and not any(name == b"range" for name, _ in scope["headers"]):
+            await self.compressed(scope, receive, send)
+        else:
+            await super().__call__(scope, receive, send)
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        asset = path.replace("\\", "/")
+        if response.status_code in (200, 304) and HASHED_ASSET.fullmatch(f"/{asset}"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
 
 
 def create_app(storage: Path | None = None, serve_frontend: bool = True) -> FastAPI:
     storage = storage.resolve() if storage is not None else ROOT / "storage"
     app = FastAPI(title="DotaCoach Replay Inspector")
+    origins = [origin.strip() for origin in os.getenv("DOTA_COACH_CORS_ORIGINS", "").split(",") if origin.strip()]
+    if origins:
+        app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "HEAD", "POST"],
+                           allow_headers=["Content-Type", "Range"], expose_headers=["Accept-Ranges", "Content-Range"])
     replays = ReplayStore(storage)
     clips = ClipStore(storage / "videos")
     importer = ReplayImporter(replays, ROOT / "replay-parser")
@@ -79,11 +108,22 @@ def create_app(storage: Path | None = None, serve_frontend: bool = True) -> Fast
 
     frontend = ROOT / "frontend" / "dist"
     if serve_frontend and (frontend / "index.html").is_file():
-        @app.get("/inspector", include_in_schema=False)
-        def replay_inspector():
-            return FileResponse(frontend / "index.html", media_type="text/html", headers={"Cache-Control": "no-cache"})
+        def page(filename):
+            return FileResponse(frontend / filename, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
-        app.mount("/", StaticFiles(directory=frontend, html=True), name="inspector")
+        @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+        def landing():
+            return page("index.html")
+
+        @app.api_route("/inspector", methods=["GET", "HEAD"], include_in_schema=False)
+        def replay_inspector():
+            return page("inspector.html")
+
+        @app.api_route("/upload", methods=["GET", "HEAD"], include_in_schema=False)
+        def replay_upload():
+            return page("upload.html")
+
+        app.mount("/", FrontendFiles(directory=frontend), name="inspector")
     return app
 
 

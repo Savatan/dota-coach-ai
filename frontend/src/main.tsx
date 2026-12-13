@@ -1,22 +1,19 @@
-import { StrictMode, useEffect, useRef, useState } from 'react';
+import { memo, StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   actionName, clock, displayName, episodeName, interpolate, numbers, repeatBounds,
   type ActionState, type CombatEvent, type Episode, type EpisodeSummary, type Frame, type Match, type MatchDetail, type Player, type SelectablePlayer,
 } from './replay';
 import './styles.css';
-import './landing.css';
-import { Landing, roles, SiteFooter, SiteHeader } from './landing';
+import './inspector.css';
+import { roles, SiteFooter, SiteHeader } from './site';
+import { apiJson, apiUrl } from './api';
 function useApi<T>(url: string | null, refresh = 0): { data?: T; error?: string; loading: boolean } {
   const [result, setResult] = useState<{ url: string; refresh: number; data?: T; error?: string }>();
   useEffect(() => {
     if (!url) return;
     const controller = new AbortController();
-    fetch(url, { signal: controller.signal }).then(async response => {
-      const body = await response.json();
-      if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'Не удалось прочитать данные.');
-      return body as T;
-    }).then(data => {
+    apiJson<T>(url, { signal: controller.signal }).then(data => {
       if (!controller.signal.aborted) setResult({ url, refresh, data });
     }).catch((error: unknown) => {
       if (!controller.signal.aborted) {
@@ -54,18 +51,34 @@ function ReplayInspector() {
   const entryRole = entry.get('role') ?? '';
   const role = scope ? roleChoice[scope] ?? (/^[1-5]$/.test(entryRole) ? entryRole : '') : '';
   const error = matches.error ?? match.error ?? players.error ?? episodes.error ?? detail.error;
+  const setupLink = useRef(location.hash === '#video-setup');
+  const loadingMatch = matches.loading || match.loading || players.loading || episodes.loading || detail.loading;
+  useEffect(() => {
+    if (loadingMatch || !setupLink.current) return;
+    setupLink.current = false;
+    if (location.hash === '#video-setup') document.getElementById('video-setup')?.scrollIntoView({ behavior: 'instant', block: 'end' });
+  }, [loadingMatch]);
+  const [delayed, setDelayed] = useState(false);
+  useEffect(() => {
+    if (!matches.loading) return;
+    const timer = window.setTimeout(() => setDelayed(true), 4000);
+    return () => { window.clearTimeout(timer); setDelayed(false); };
+  }, [matches.loading]);
 
   function chooseMatch(id: string) {
     setMatch(id);
     setSelection(undefined);
+    const url = new URL(location.href);
+    url.searchParams.set('match', id);
+    history.replaceState(null, '', url);
   }
 
   return <>
-    <SiteHeader inspector />
+    <SiteHeader page="inspector" />
     <main className="shell inspector-shell">
-      <header className="inspector-intro"><div><div className="eyebrow"><i /> DOTA 2</div><h1>Replay Inspector</h1></div><a href="/#top" className="jump-button">Загрузить демку ↗</a></header>
+      <header className="inspector-intro"><div><div className="eyebrow"><i /> DOTA 2</div><h1>Replay Inspector</h1></div><a href="/upload" className="jump-button">Загрузить демку ↗</a></header>
       <section className="inspector" id="inspector" aria-labelledby="inspector-title">
-        <div className="section-heading"><h2 id="inspector-title">Матч и эпизоды</h2><span className="secondary">{matches.data ? `${matches.data.length} в архиве` : ''}</span></div>
+        <div className="section-heading"><h2 id="inspector-title">Матч и эпизоды</h2><span className="secondary">{match.data?.last_tick && match.data.tick_interval_seconds ? `Длина реплея · ${clock(match.data.last_tick * match.data.tick_interval_seconds)}` : ''}</span></div>
         <div className="filters">
           <label><span>Матч</span><select value={matchId} onChange={event => chooseMatch(event.target.value)} disabled={!matches.data?.length}>
             {!matches.data?.length && <option value="">{matches.loading ? 'Загрузка…' : 'Нет выгрузок'}</option>}
@@ -73,13 +86,17 @@ function ReplayInspector() {
           </select></label>
           <label><span>Игрок</span><select value={player?.player_id ?? ''} disabled={!selectablePlayers?.length} onChange={event => { setPlayer({ match: matchId, id: Number(event.target.value) }); setSelection(undefined); }}>
             {!selectablePlayers?.length && <option value="">{players.loading ? 'Загрузка…' : players.data?.length ? 'ID игроков неизвестны' : 'Нет игроков'}</option>}
-            {players.data?.map((item, index) => <option key={item.player_id ?? `unknown-${index}`} disabled={item.player_id == null} value={item.player_id ?? `unknown-${index}`}>{displayName(item.hero)}{item.name ? ` · ${item.name}` : ''}{item.player_id == null ? ' · ID неизвестен' : ''}</option>)}
+            {playerTeams.map(([team, label]) => {
+              const teamPlayers = players.data?.filter(item => team === 0 ? item.team !== 2 && item.team !== 3 : item.team === team);
+              return teamPlayers?.length ? <optgroup key={team} label={label}>{teamPlayers.map((item, index) => <option key={item.player_id ?? `unknown-${index}`} disabled={item.player_id == null} value={item.player_id ?? `unknown-${index}`}>{displayName(item.hero)}{item.name ? ` · ${item.name}` : ''}{item.player_id == null ? ' · ID неизвестен' : ''}</option>)}</optgroup> : null;
+            })}
           </select></label>
           <label><span>Позиция</span><select value={role} disabled={!scope} onChange={event => scope && setRole({ ...roleChoice, [scope]: event.target.value })}>
             <option value="">Не указана</option>{roles.map((name, index) => <option key={name} value={index + 1}>{index + 1} · {name}</option>)}
           </select></label>
         </div>
         {error && <div className="notice" role="alert">{error} <button type="button" onClick={() => { setMatch(''); setPlayer(undefined); setSelection(undefined); setRetry(retry + 1); }}>Повторить</button></div>}
+        {matches.loading && delayed && <p className="notice" role="status">Сервер отвечает дольше обычного. Если сервис Render был неактивен, каталогу может понадобиться время для загрузки.</p>}
         {!error && matches.data?.length === 0 && <p className="notice">В папке storage пока нет обработанных матчей.</p>}
         <div className="workspace-grid">
           <aside className="episode-list" aria-label="Эпизоды игрока">
@@ -105,8 +122,8 @@ function ReplayInspector() {
         {matches.data?.length ? <div className="archive-grid">
           {matches.data.map((item, index) => <a className="archive-card" data-scene={index % 3} key={item.match_id}
             href="#inspector" aria-current={item.match_id === matchId ? 'true' : undefined} onClick={() => chooseMatch(item.match_id)}>
-            <div className="archive-art" aria-hidden="true" />
-            <div className="archive-caption"><strong>#{item.match_id}</strong><span>{item.game_build ? `Билд ${item.game_build}` : 'Билд неизвестен'}</span><b aria-hidden="true">↗</b></div>
+            <div className="archive-art" aria-hidden="true"><span> {String(index + 1).padStart(2, '0')} </span></div>
+            <div className="archive-caption"><strong>#{item.match_id}</strong><span>{item.game_build ? `Обработан · билд ${item.game_build}` : 'Обработан'}</span><b aria-hidden="true">↗</b></div>
           </a>)}
         </div> : <p className="helper">{matches.loading ? 'Загрузка архива…' : 'В архиве пока нет матчей.'}</p>}
       </section>
@@ -115,6 +132,8 @@ function ReplayInspector() {
     <SiteFooter />
   </>;
 }
+
+const playerTeams = [[2, 'Radiant'], [3, 'Dire'], [0, 'Команда неизвестна']] as const;
 
 function EpisodeView({ episode, player, playerPath, tickInterval, refreshVideo, markers, selectEpisode }: {
   episode: Episode; player: SelectablePlayer; playerPath: string; tickInterval?: number | null; refreshVideo: () => void;
@@ -186,7 +205,7 @@ function EpisodeView({ episode, player, playerPath, tickInterval, refreshVideo, 
   return <div className="episode-detail">
     <section className="video-panel" aria-labelledby="video-title">
       <div className="panel-heading"><h3 id="video-title">Оригинальное видео</h3><span className={`status-pill ${episode.video && !videoError ? 'available' : ''}`}><i />{episode.video && !videoError ? 'Видео подключено' : 'Нет видео'}</span></div>
-      {clip ? <video ref={element} src={clip.url} preload="metadata" controls playsInline onLoadedMetadata={event => { setDuration(event.currentTarget.duration); seek(tick); }} onTimeUpdate={() => videoChanged()} onSeeked={() => videoChanged(true)} onError={() => setVideoError(true)} onEnded={event => {
+      {clip ? <video ref={element} src={apiUrl(clip.url)} preload="metadata" controls playsInline onLoadedMetadata={event => { setDuration(event.currentTarget.duration); seek(tick); }} onTimeUpdate={() => videoChanged()} onSeeked={() => videoChanged(true)} onError={() => setVideoError(true)} onEnded={event => {
         if (!repeat || !bounds) return;
         const video = event.currentTarget;
         video.currentTime = bounds.start;
@@ -209,7 +228,7 @@ function EpisodeView({ episode, player, playerPath, tickInterval, refreshVideo, 
         {episode.kind === 'death_reincarnation_unknown' && <p className="helper">В этой записи тип воскрешения не подтверждён.</p>}
       </div>
     </section>
-    <section className="telemetry" id="telemetry">
+    <section className="telemetry episode-content-reveal" id="telemetry">
       <div className="section-heading compact"><div><div className="eyebrow"><i /> ТЕЛЕМЕТРИЯ</div><h2>{displayName(player.hero)}</h2></div><span className="secondary">{frame ? `Снимок · тик ${numbers.format(frame.tick)}` : 'Снимок недоступен'}</span></div>
       <div className="stat-grid">
         <Stat label="Здоровье" className="health" value={frame?.hero?.health} max={frame?.hero?.max_health} />
@@ -247,7 +266,7 @@ function Stat({ label, value, max, className }: { label: string; value?: number 
 }
 
 const eventLabels: Record<string, string> = { damage: 'Урон', ability_cast: 'Способность', ability_trigger: 'Срабатывание', item_use: 'Предмет', item_purchase: 'Покупка', buyback: 'Выкуп' };
-function CombatLog({ episode }: { episode: Episode }) {
+const CombatLog = memo(function CombatLog({ episode }: { episode: Episode }) {
   const [category, setCategory] = useState('damage');
   const [direction, setDirection] = useState('all');
   const [limit, setLimit] = useState(12);
@@ -273,9 +292,9 @@ function CombatLog({ episode }: { episode: Episode }) {
         {event.damage_amount != null && <b className={directionOf(event) === 'out' ? 'outgoing' : 'incoming'}>{numbers.format(event.damage_amount)}</b>}
       </div>)}{filtered.length > limit && <button className="more" type="button" onClick={() => setLimit(limit + 12)}>Показать ещё</button>}</div>}
   </section>;
-}
+});
 
-function Distances({ frame }: { frame: Frame | null }) {
+const Distances = memo(function Distances({ frame }: { frame: Frame | null }) {
   return <section className="detail-panel distances"><div className="panel-heading"><h3>Расстояния</h3><span>ед. карты</span></div>
     {!frame?.others.length ? <p className="helper">Данные о ближайших героях недоступны.</p> : (['ally', 'enemy'] as const).map(relation => {
       const heroes = frame.others.filter(other => other.relation === relation).sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
@@ -284,8 +303,6 @@ function Distances({ frame }: { frame: Frame | null }) {
       </div>;
     })}
   </section>;
-}
+});
 
-const inspectorRoute = window.location.pathname.replace(/\/$/, '') === '/inspector';
-if (inspectorRoute) document.title = 'Replay Inspector · DotaCoach AI';
-createRoot(document.getElementById('root')!).render(<StrictMode>{inspectorRoute ? <ReplayInspector /> : <Landing />}</StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode><ReplayInspector /></StrictMode>);

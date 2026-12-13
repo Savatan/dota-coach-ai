@@ -1,0 +1,16 @@
+.upload-page { min-height: calc(100svh - 150px); position: relative; isolation: isolate; overflow: clip; }
+.upload-page::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg,#0b0d0e 11%,#101214ef 39%,#1012143d 78%), linear-gradient(0deg,#101214,transparent 58%), url('/art/upload.avif') 70% 40% / cover; }
+.upload-layout { padding-block: clamp(44px, 8vh, 105px) 57px; }
+.upload-layout h1 { margin-top: 11px; font: 400 clamp(40px,6.1vw,87px)/.98 var(--editorial); letter-spacing: -.052em; }
+.upload-lead { max-width: 425px; margin-block: 15px 26px; color: var(--muted); line-height: 1.55; }
+.upload-form { width: min(100%, 550px); }
+.drop-area { display: grid; justify-items: center; gap: 8px; padding: 31px 18px; border: 1px dashed #9b736b; text-align: center; background: #141518ed; transition: background .16s, border-color .16s; }
+.drop-area[data-dragging=true], .drop-area:focus-within { border-color: #dfa496; background: #281e21; }
+.drop-area svg { color: var(--rust); margin-bottom: 5px; }
+.drop-area strong { font: 400 23px/1.26 var(--serif); overflow-wrap: anywhere; max-width: 100%; }
+.drop-area span, .upload-actions a { color: var(--muted); font-size: 13px; }
+.drop-area .text-action { background: transparent; border: 0; border-bottom: 1px solid; margin-top: 4px; cursor: pointer; }
+.upload-alert, .upload-pending { margin-top: 11px; padding: 10px 12px; font-size: 13px; line-height: 1.45; color: #f0d7cd; border-left: 2px solid #ca7e70; background: #302326; }
+.upload-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 13px 22px; margin-top: 15px; }
+.upload-actions a:hover { color: var(--text); }
+@media (max-width: 680px) { .upload-layout { padding-inline: 8px; } .upload-page::before { background-position: 64% 40%; } }

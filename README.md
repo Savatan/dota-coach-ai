@@ -10,9 +10,9 @@
 .\scripts\inspector.ps1 -Setup
 ```
 
-Откройте `http://127.0.0.1:8000/` для художественной главной страницы или `http://127.0.0.1:8000/inspector` для рабочей области. При следующих запусках `-Setup` можно опустить. `-Port 8010` меняет порт. Если Python доступен только по полному пути, перед запуском укажите его в `$env:DOTACOACH_PYTHON`.
+Локальные страницы доступны на [главной](http://127.0.0.1:8000/), в [форме загрузки](http://127.0.0.1:8000/upload) и в [Replay Inspector](http://127.0.0.1:8000/inspector). При следующих запусках `-Setup` можно опустить. `-Port 8010` меняет порт. Если Python доступен только по полному пути, перед запуском укажите его в `$env:DOTACOACH_PYTHON`.
 
-Кнопка «Загрузить демку» принимает `.dem` Source 2 размером до 512 МиБ. FastAPI передаёт временный файл существующему Go-парсеру, добавляет успешную выгрузку в `storage` и открывает матч в инспекторе. При повторной загрузке открывается уже существующая выгрузка. Видео подключается отдельно по метаданным фрагмента. Если `GOCACHE` не задан, команда запуска использует `dota-coach-ai-go-build` в системной временной папке.
+На странице загрузки перетащите или выберите `.dem` Source 2 размером до 512 МиБ и нажмите «Начать разбор». FastAPI передаёт временный файл существующему Go-парсеру, добавляет успешную выгрузку в `storage` и открывает матч в инспекторе. При повторной загрузке открывается уже существующая выгрузка. Видео подключается отдельно по метаданным фрагмента. Если `GOCACHE` не задан, команда запуска использует `dota-coach-ai-go-build` в системной временной папке.
 
 Инспектор читает реальные выгрузки из `storage`. Если есть несколько выгрузок матча, выбирается наиболее полная по версии схемы и размеру файла. Выберите матч, игрока и эпизод. Позиция задаётся вручную в интерфейсе. Из журнала боевых событий выводятся только записи, связанные с выбранным игроком. На шкале доступны реальные снимки телеметрии с отдельным номером тика снимка.
 
@@ -80,14 +80,20 @@ go mod verify
 
 ### Художественная главная
 
-Светлую бумагу и тёмные сцены связывает фигурная SVG-маска `frontend/public/ink-spine.svg`. Главная подгружает [GSAP ScrollTrigger](https://gsap.com/docs/v3/Plugins/ScrollTrigger/) отдельным модулем. Фирменное вступление идёт один раз за сеанс, а настройки уменьшения движения отключают вступление, прокрутку с параллаксом и Canvas-искры. Искры останавливаются за пределами кадра и в скрытой вкладке.
+Переключатель «Качество эффектов» находится в шапке. Сбалансированный режим включён по умолчанию. Высокое качество добавляет глубину при прокрутке и больше искр. Низкое оставляет функциональные переходы. Настройка системы `prefers-reduced-motion` имеет приоритет. Главная использует CSS-анимации и статические SVG-маски. Единственный цикл Canvas для искр приостанавливается вне кадра и в скрытой вкладке. [Источники и размеры артов](docs/visual-assets.md)
 
-Два новых оригинальных арта созданы встроенным ImageGen и сохранены в `frontend/public/` с прозрачностью. Для `warlord.webp` и мобильного `warlord-mobile.webp` промпт описывал сурового полководца в тёмных бордовых доспехах с серповидным топором, чёрным мехом, контровым светом и полупрозрачными углями. Для `sentinel.webp` промпт описывал часового в простой фарфоровой маске с диагональным клинком, железными доспехами и алыми лоскутами ткани. Портреты ролей используют фрагменты художественных сцен проекта.
+[Замеры Lighthouse до и после и результаты проверки](docs/performance-redesign.md)
+
+### Развёртывание
+
+Текущий сервис Render может продолжать собирать Vite и запускать FastAPI в одном сервисе. Сборка создаёт отдельные HTML-входы для `/`, `/upload` и `/inspector`. FastAPI выставляет `no-cache` для HTML и длительный кэш для файлов с хешем Vite. При надобности Frontend Static Site может использовать те же три выходных HTML-файла с правилами rewrite `/inspector → /inspector.html` и `/upload → /upload.html`.
+
+Для раздельного размещения задайте `VITE_API_BASE_URL` при сборке, например `https://api.example.com`. На FastAPI задайте `DOTA_COACH_CORS_ORIGINS` со списком разрешённых origin через запятую. В стандартной локальной сборке обе переменные можно опустить. После простоя бесплатный сервис Render может запускаться дольше. Его локальные загруженные файлы требуют постоянного хранилища, если их нужно сохранять после перезапуска. [Особенности бесплатных сервисов Render](https://render.com/docs/free#free-web-services)
 
 <details>
 <summary>Иллюстрация интерфейса</summary>
 
-Встроенный ImageGen использован для обложки `frontend/public/inspector-battle.webp`, панорамы `frontend/public/inspector-battlefield.webp` и прозрачных фигур `frontend/public/inspector-analysis.webp`, `frontend/public/inspector-coach.webp`. Иллюстрации показывают оригинальных фантазийных персонажей. Игровое видео подключается только к соответствующим эпизодам.
+Встроенный ImageGen использован для оригинальных сцен и фигур, которые теперь находятся в `frontend/public/art/`. Ниже сохранены промпты исходных иллюстраций. Игровое видео подключается к соответствующим эпизодам.
 
 > Use case: stylized-concept. A 2.45:1 wide original dark fantasy header artwork, no graphic design elements or typography. The user's image is a mood reference for a coal-black battlefield and oxblood accent. An original scarred red-skinned veteran warrior in battered blackened iron armour and a stitched dark cloak, carrying a weighty chipped war hammer downwards, chest-up on the right half of the frame with face around x=69%, chin down and focused. Folklore and woodcut-inspired armor shapes, swept cloth, dark rock, pale smoke and a few ember flecks. Restrained palette: near-black India ink, graphite, deep dried crimson and desaturated bone highlights. Strong chiaroscuro, realistic physically rendered collectible game key art. Leave the left 44% dark, visually quiet and usable for overlaid white copy. Fade the periphery and lower edge into near-black. Original character design, no existing game character, no skulls as iconography, no gore, no logos, no text, no marks, no interface.
 

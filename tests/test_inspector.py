@@ -106,6 +106,33 @@ def test_unknown_entities_return_404(client):
         assert client.get(path).status_code == 404
 
 
+def test_frontend_routes_caching_and_explicit_cors(storage, monkeypatch):
+    dist = storage / "frontend" / "dist"
+    (dist / "assets").mkdir(parents=True)
+    for filename in ("index", "inspector", "upload"):
+        (dist / f"{filename}.html").write_text(f"<h1>{filename}</h1>", encoding="utf-8")
+    (dist / "assets" / "page-DMt0VVfq.css").write_text("body{}" * 500, encoding="utf-8")
+    (dist / "logo.svg").write_text("<svg/>", encoding="utf-8")
+    monkeypatch.setattr("backend.main.ROOT", storage)
+    monkeypatch.setenv("DOTA_COACH_CORS_ORIGINS", "https://coach.example")
+    with TestClient(create_app(storage)) as browser:
+        for path, label in (("/", "index"), ("/inspector?match=42", "inspector"), ("/upload", "upload")):
+            page = browser.get(path)
+            assert page.status_code == 200 and page.text == f"<h1>{label}</h1>"
+            assert page.headers["cache-control"] == "no-cache"
+            assert browser.head(path).status_code == 200
+        static = browser.get("/assets/page-DMt0VVfq.css")
+        assert static.headers["cache-control"] == "public, max-age=31536000, immutable"
+        assert static.headers["content-encoding"] == "gzip"
+        part = browser.get("/assets/page-DMt0VVfq.css", headers={"Range": "bytes=0-5"})
+        assert part.status_code == 206 and part.text == "body{}" and "content-encoding" not in part.headers
+        assert "cache-control" not in browser.get("/logo.svg").headers
+        allowed = {"Origin": "https://coach.example", "Access-Control-Request-Method": "POST"}
+        headers = browser.options("/api/import", headers=allowed).headers
+        assert headers["access-control-allow-origin"] == allowed["Origin"]
+        assert "access-control-allow-origin" not in browser.get("/api/matches", headers={"Origin": "https://other.example"}).headers
+
+
 def test_actions_use_only_observed_slots_and_apply_removals(client):
     def actions(tick, player=0):
         response = client.get(f"{MATCH}/players/{player}/actions", params={"tick": tick})
