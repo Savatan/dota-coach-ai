@@ -2,11 +2,12 @@ from pathlib import Path
 from typing import Annotated
 
 import ijson
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .media import VIDEO_TYPES, ClipStore
+from .import_replay import ReplayImporter
 from .replays import ReplayStore
 
 
@@ -14,10 +15,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def create_app(storage: Path | None = None, serve_frontend: bool = True) -> FastAPI:
-    storage = storage if storage is not None else ROOT / "storage"
+    storage = storage.resolve() if storage is not None else ROOT / "storage"
     app = FastAPI(title="DotaCoach Replay Inspector")
     replays = ReplayStore(storage)
     clips = ClipStore(storage / "videos")
+    importer = ReplayImporter(replays, ROOT / "replay-parser")
 
     @app.exception_handler(LookupError)
     async def handle_missing(_request, exc: LookupError):
@@ -37,14 +39,18 @@ def create_app(storage: Path | None = None, serve_frontend: bool = True) -> Fast
     def matches():
         return replays.matches()
 
+    @app.post("/api/import")
+    async def import_replay(request: Request):
+        return await importer.accept(request)
+
     @app.get("/api/matches/{match_id}")
     def match(match_id: str):
         replay = read_replay(match_id)
-        return {**replay.info, "preferred_player_id": replay.preferred_player, "player_count": len(replay.players)}
+        return {**replay.info, "preferred_player_id": replay.preferred_player, "player_count": len(replay.roster)}
 
     @app.get("/api/matches/{match_id}/players")
     def players(match_id: str):
-        return list(read_replay(match_id).players.values())
+        return read_replay(match_id).roster
 
     player_path = "/api/matches/{match_id}/players/{player_id}"
 
@@ -69,6 +75,10 @@ def create_app(storage: Path | None = None, serve_frontend: bool = True) -> Fast
 
     frontend = ROOT / "frontend" / "dist"
     if serve_frontend and (frontend / "index.html").is_file():
+        @app.get("/inspector", include_in_schema=False)
+        def replay_inspector():
+            return FileResponse(frontend / "index.html", media_type="text/html", headers={"Cache-Control": "no-cache"})
+
         app.mount("/", StaticFiles(directory=frontend, html=True), name="inspector")
     return app
 

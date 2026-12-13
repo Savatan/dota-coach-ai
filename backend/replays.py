@@ -112,8 +112,10 @@ def load_replay(source: Export, match_id: str) -> "Replay":
     keys = DETAIL_FIELDS | {"target_player", "players.item", "hero_deaths.item", "hero_states.item", "combat_events.item", "situations.item"}
     for key, value in records(source.path, keys):
         if key == "players.item":
-            if isinstance(value.get("player_id"), int):
-                replay.players[value["player_id"]] = public_player(value)
+            player = public_player(value)
+            replay.roster.append(player)
+            if isinstance(player["player_id"], int):
+                replay.players[player["player_id"]] = player
         elif key == "hero_deaths.item":
             replay.deaths.append(value)
         elif key == "hero_states.item":
@@ -144,6 +146,7 @@ class Replay:
     def __init__(self, match_id: str):
         self.info = {"match_id": match_id, "schema_version": 1}
         self.preferred_player = None
+        self.roster: list[dict] = []
         self.players: dict[int, dict] = {}
         self.deaths: list[dict] = []
         self.frames: dict[int, dict] = {}
@@ -160,7 +163,7 @@ class Replay:
         self.player(player_id)
         episodes = []
         for index, death in enumerate(self.deaths):
-            matches = [pid for pid, candidate in self.players.items() if candidate["hero"] == death.get("victim_hero") and (not death.get("victim_team") or death["victim_team"] == candidate["team"])]
+            matches = [candidate["player_id"] for candidate in self.roster if candidate["hero"] == death.get("victim_hero") and (not death.get("victim_team") or death["victim_team"] == candidate["team"])]
             tick = death.get("tick")
             if matches != [player_id] or not isinstance(tick, int):
                 continue
@@ -203,7 +206,7 @@ class Replay:
         target = next((hero for hero in heroes if hero.get("player_id") == player_id), None)
         target_state = None
         if target and target.get("entity_index") is not None:
-            target_state = {key: target.get(key) for key in ("health", "max_health", "mana", "level", "life_state", "reincarnating")}
+            target_state = {key: target.get(key) for key in ("entity_index", "position", "health", "max_health", "mana", "level", "life_state", "reincarnating")}
         team = self.players[player_id]["team"]
         others = []
         for hero in heroes:

@@ -2,10 +2,11 @@ import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   clock, displayName, episodeName, interpolate, numbers,
-  type CombatEvent, type Episode, type EpisodeSummary, type Frame, type Match, type MatchDetail, type Player,
+  type CombatEvent, type Episode, type EpisodeSummary, type Frame, type Match, type MatchDetail, type Player, type SelectablePlayer,
 } from './replay';
 import './styles.css';
-
+import './landing.css';
+import { Landing, roles, SiteFooter, SiteHeader } from './landing';
 function useApi<T>(url: string | null, refresh = 0): { data?: T; error?: string; loading: boolean } {
   const [result, setResult] = useState<{ url: string; refresh: number; data?: T; error?: string }>();
   useEffect(() => {
@@ -27,60 +28,52 @@ function useApi<T>(url: string | null, refresh = 0): { data?: T; error?: string;
   return result?.url === url && result.refresh === refresh ? { ...result, loading: false } : { loading: Boolean(url) };
 }
 
-const roles = ['Керри', 'Мид', 'Оффлейн', 'Поддержка', 'Полная поддержка'];
-
-function App() {
-  const [selectedMatch, setMatch] = useState('');
+function ReplayInspector() {
+  const [entry] = useState(() => new URLSearchParams(window.location.search));
+  const [selectedMatch, setMatch] = useState(entry.get('match') ?? '');
   const [playerChoice, setPlayer] = useState<{ match: string; id: number }>();
   const [selection, setSelection] = useState<{ scope: string; id: string }>();
   const [roleChoice, setRole] = useState<Record<string, string>>({});
   const [retry, setRetry] = useState(0);
   const matches = useApi<Match[]>('/api/matches', retry);
-  const matchId = selectedMatch || matches.data?.[0]?.match_id || '';
+  const matchId = matches.data?.some(item => item.match_id === selectedMatch) ? selectedMatch : matches.data?.[0]?.match_id ?? '';
   const matchPath = matchId ? `/api/matches/${matchId}` : null;
   const match = useApi<MatchDetail>(matchPath, retry);
   const players = useApi<Player[]>(matchPath && `${matchPath}/players`, retry);
-  const playerId = playerChoice && playerChoice.match === matchId ? playerChoice.id
-    : match.data?.preferred_player_id ?? players.data?.[0]?.player_id;
-  const player = players.data?.find(candidate => candidate.player_id === playerId);
+  const selectablePlayers = players.data?.filter((candidate): candidate is SelectablePlayer => candidate.player_id != null);
+  const preferred = selectablePlayers?.find(candidate => candidate.player_id === match.data?.preferred_player_id);
+  const player = playerChoice && playerChoice.match === matchId ? selectablePlayers?.find(candidate => candidate.player_id === playerChoice.id)
+    : preferred ?? selectablePlayers?.[0];
   const scope = player && `${matchId}/${player.player_id}`;
   const playerPath = player && `${matchPath}/players/${player.player_id}`;
   const episodes = useApi<EpisodeSummary[]>(playerPath ? `${playerPath}/episodes` : null, retry);
   const selectedEpisode = selection?.scope === scope && episodes.data?.find(entry => entry.id === selection?.id)
     || episodes.data?.[0];
-  const detail = useApi<Episode>(selectedEpisode && playerPath ? `${playerPath}/episodes/${selectedEpisode.id}` : null, retry);
-  const role = scope ? roleChoice[scope] ?? '' : '';
+  const [detailRefresh, setDetailRefresh] = useState(0);
+  const detail = useApi<Episode>(selectedEpisode && playerPath ? `${playerPath}/episodes/${selectedEpisode.id}` : null, retry + detailRefresh);
+  const entryRole = entry.get('role') ?? '';
+  const role = scope ? roleChoice[scope] ?? (/^[1-5]$/.test(entryRole) ? entryRole : '') : '';
   const error = matches.error ?? match.error ?? players.error ?? episodes.error ?? detail.error;
 
-  return <>
-    <header className="topbar" id="top">
-      <div className="shell topbar-inner">
-        <a className="brand" href="#top" aria-label="DotaCoach AI, наверх"><i className="brand-mark" aria-hidden="true" /> <span>DOTA<span>COACH</span> <small>AI</small></span></a>
-        <nav aria-label="Навигация"><a href="#inspector" aria-current="page">Инспектор</a><a href="#telemetry">Телеметрия</a><a href="#video-setup">Подключение видео</a></nav>
-        <span className="workspace"><i /> ЛОКАЛЬНЫЙ РЕЖИМ</span>
-      </div>
-    </header>
-    <main className="shell">
-      <section className="hero" aria-labelledby="page-title">
-        <div className="hero-copy">
-          <div className="eyebrow"><i /> DOTA 2 / РАЗБОР МАТЧЕЙ</div>
-          <h1 id="page-title">REPLAY<br /><em>INSPECTOR</em></h1>
-          <p>Оригинальный реплей и телеметрия матча. Возвращайтесь к ключевым эпизодам и разбирайте их по тикам.</p>
-          <a className="gold-button" href="#inspector">К эпизодам <span aria-hidden="true">↘</span></a>
-        </div>
-        <div className="hero-match"><span>ОТКРЫТЫЙ МАТЧ</span><strong>{matchId ? `#${matchId}` : '—'}</strong></div>
-      </section>
+  function chooseMatch(id: string) {
+    setMatch(id);
+    setSelection(undefined);
+  }
 
+  return <>
+    <SiteHeader inspector />
+    <main className="shell inspector-shell">
+      <header className="inspector-intro"><div><div className="eyebrow"><i /> DOTA 2</div><h1>Replay Inspector</h1></div><a href="/#top" className="jump-button">Загрузить демку ↗</a></header>
       <section className="inspector" id="inspector" aria-labelledby="inspector-title">
-        <div className="section-heading"><div><div className="eyebrow"><i /> АНАЛИЗ РЕПЛЕЯ</div><h2 id="inspector-title">Матч и эпизоды</h2></div><span className="secondary">{matches.data ? `${matches.data.length} в архиве` : ''}</span></div>
+        <div className="section-heading"><h2 id="inspector-title">Матч и эпизоды</h2><span className="secondary">{matches.data ? `${matches.data.length} в архиве` : ''}</span></div>
         <div className="filters">
-          <label><span>Матч</span><select value={matchId} onChange={event => { setMatch(event.target.value); setSelection(undefined); }} disabled={!matches.data?.length}>
+          <label><span>Матч</span><select value={matchId} onChange={event => chooseMatch(event.target.value)} disabled={!matches.data?.length}>
             {!matches.data?.length && <option value="">{matches.loading ? 'Загрузка…' : 'Нет выгрузок'}</option>}
             {matches.data?.map(item => <option key={item.match_id} value={item.match_id}>#{item.match_id}{item.game_build ? ` · билд ${item.game_build}` : ''}</option>)}
           </select></label>
-          <label><span>Игрок</span><select value={player?.player_id ?? ''} disabled={!players.data?.length} onChange={event => { setPlayer({ match: matchId, id: Number(event.target.value) }); setSelection(undefined); }}>
-            {!players.data?.length && <option value="">{players.loading ? 'Загрузка…' : 'Нет игроков'}</option>}
-            {players.data?.map(item => <option key={item.player_id} value={item.player_id}>{displayName(item.hero)}{item.name ? ` · ${item.name}` : ` · #${item.player_id}`}</option>)}
+          <label><span>Игрок</span><select value={player?.player_id ?? ''} disabled={!selectablePlayers?.length} onChange={event => { setPlayer({ match: matchId, id: Number(event.target.value) }); setSelection(undefined); }}>
+            {!selectablePlayers?.length && <option value="">{players.loading ? 'Загрузка…' : players.data?.length ? 'ID игроков неизвестны' : 'Нет игроков'}</option>}
+            {players.data?.map((item, index) => <option key={item.player_id ?? `unknown-${index}`} disabled={item.player_id == null} value={item.player_id ?? `unknown-${index}`}>{displayName(item.hero)}{item.name ? ` · ${item.name}` : ''}{item.player_id == null ? ' · ID неизвестен' : ''}</option>)}
           </select></label>
           <label><span>Позиция</span><select value={role} disabled={!scope} onChange={event => scope && setRole({ ...roleChoice, [scope]: event.target.value })}>
             <option value="">Не указана</option>{roles.map((name, index) => <option key={name} value={index + 1}>{index + 1} · {name}</option>)}
@@ -101,18 +94,29 @@ function App() {
               {episodes.data?.length === 0 && <p className="helper">Для этого игрока нет подтверждённых эпизодов в выгрузке.</p>}
               {!player && !episodes.loading && <p className="helper">Выберите матч и игрока.</p>}
             </div>
+            <section className="trainer-status" aria-labelledby="trainer-title"><h4 id="trainer-title">AI-тренер</h4><p>Объяснения игровых решений в разработке. Телеметрия эпизода доступна ниже.</p></section>
           </aside>
-          {detail.data && player ? <EpisodeView key={`${scope}/${detail.data.id}`} episode={detail.data} player={player} playerPath={playerPath!} tickInterval={match.data?.tick_interval_seconds} />
+          {detail.data && player && playerPath ? <EpisodeView key={`${scope}/${detail.data.id}`} episode={detail.data} player={player} playerPath={playerPath} tickInterval={match.data?.tick_interval_seconds} refreshVideo={() => setDetailRefresh(value => value + 1)} />
             : <section className="video-panel empty-detail"><div className="panel-heading"><h3>Оригинальное видео</h3></div><div className="video-placeholder"><div className="film-mark" aria-hidden="true">▷</div><strong>{detail.loading ? 'Загрузка эпизода…' : 'Выберите эпизод'}</strong></div></section>}
         </div>
       </section>
+      <section className="match-archive" id="archive" aria-labelledby="archive-title">
+        <div className="section-heading"><h2 id="archive-title">Архив матчей</h2><span className="secondary">{matches.data?.length ? `${matches.data.length} в архиве` : ''}</span></div>
+        {matches.data?.length ? <div className="archive-grid">
+          {matches.data.map((item, index) => <a className="archive-card" data-scene={index % 3} key={item.match_id}
+            href="#inspector" aria-current={item.match_id === matchId ? 'true' : undefined} onClick={() => chooseMatch(item.match_id)}>
+            <div className="archive-art" aria-hidden="true" />
+            <div className="archive-caption"><strong>#{item.match_id}</strong><span>{item.game_build ? `Билд ${item.game_build}` : 'Билд неизвестен'}</span><b aria-hidden="true">↗</b></div>
+          </a>)}
+        </div> : <p className="helper">{matches.loading ? 'Загрузка архива…' : 'В архиве пока нет матчей.'}</p>}
+      </section>
       <details className="setup" id="video-setup"><summary>Как подключить оригинальное видео</summary><p>Запишите нужный фрагмент из оригинального реплея в клиенте Dota 2. Поместите MP4 или WebM и JSON с точками синхронизации в <code>storage/videos</code>. Укажите ID матча, ID игрока и соответствия между тиками реплея и секундами видео. После этого снова откройте эпизод. Полный пример есть в README проекта.</p></details>
     </main>
-    <footer className="shell footer"><span>DOTA<span className="accent">COACH</span> AI</span><a href="#top">К началу ↑</a></footer>
+    <SiteFooter />
   </>;
 }
 
-function EpisodeView({ episode, player, playerPath, tickInterval }: { episode: Episode; player: Player; playerPath: string; tickInterval?: number | null }) {
+function EpisodeView({ episode, player, playerPath, tickInterval, refreshVideo }: { episode: Episode; player: SelectablePlayer; playerPath: string; tickInterval?: number | null; refreshVideo: () => void }) {
   const [tick, setTick] = useState(episode.tick);
   const [videoSeconds, setVideoSeconds] = useState<number | null>(null);
   const [videoError, setVideoError] = useState(false);
@@ -121,8 +125,10 @@ function EpisodeView({ episode, player, playerPath, tickInterval }: { episode: E
   const end = episode.end_tick ?? episode.tick;
   const targetFrame = episode.frames.findLast(frame => frame.tick <= tick);
   const outside = tick < start || tick > end;
-  const frameRequest = useApi<{ frame: Frame | null }>(outside ? `${playerPath}/state?tick=${tick}` : null);
-  const frame = outside ? frameRequest.data?.frame ?? null : targetFrame && (targetFrame.tick === tick || (tickInterval != null && (tick - targetFrame.tick) * tickInterval <= 2)) ? targetFrame : null;
+  const uncalibrated = videoSeconds != null && episode.video != null && interpolate(episode.video.sync_points, videoSeconds, 'video_seconds', 'tick') == null;
+  const frameRequest = useApi<{ frame: Frame | null }>(outside && !uncalibrated ? `${playerPath}/state?tick=${tick}` : null);
+  const recent = targetFrame && (targetFrame.tick === tick || (tickInterval != null && (tick - targetFrame.tick) * tickInterval <= 2));
+  const frame = uncalibrated ? null : outside ? frameRequest.data?.frame ?? null : recent ? targetFrame : null;
 
   function seek(targetTick: number) {
     setTick(targetTick);
@@ -133,26 +139,26 @@ function EpisodeView({ episode, player, playerPath, tickInterval }: { episode: E
     }
   }
 
-  function videoChanged() {
+  function videoChanged(exact = false) {
     if (!element.current || !episode.video) return;
     const seconds = element.current.currentTime;
     setVideoSeconds(seconds);
     const mapped = interpolate(episode.video.sync_points, seconds, 'video_seconds', 'tick');
     if (mapped != null) setTick(previous => {
       const next = Math.floor(mapped + 0.0001);
-      return Math.abs(next - previous) >= 3 || previous === episode.tick ? next : previous;
+      return exact || Math.abs(next - previous) >= 3 || previous === episode.tick ? next : previous;
     });
   }
 
   return <div className="episode-detail">
     <section className="video-panel" aria-labelledby="video-title">
       <div className="panel-heading"><h3 id="video-title">Оригинальное видео</h3><span className={`status-pill ${episode.video && !videoError ? 'available' : ''}`}><i />{episode.video && !videoError ? 'Видео подключено' : 'Нет видео'}</span></div>
-      {episode.video && !videoError ? <video ref={element} src={episode.video.url} preload="metadata" controls playsInline onLoadedMetadata={() => seek(episode.tick)} onTimeUpdate={videoChanged} onSeeked={videoChanged} onError={() => setVideoError(true)} />
-        : <div className="video-placeholder"><div className="film-mark" aria-hidden="true">▷</div><strong>{videoError ? 'Видео не удалось воспроизвести' : 'Видео не привязано'}</strong><p>{videoError ? 'Проверьте файл и его кодек.' : 'Эпизод доступен по данным реплея.'}</p><a href="#video-setup" onClick={() => document.querySelector<HTMLDetailsElement>('#video-setup')?.setAttribute('open', '')}>Как подключить видео ↗</a></div>}
+      {episode.video && !videoError ? <video ref={element} src={episode.video.url} preload="metadata" controls playsInline onLoadedMetadata={() => seek(episode.tick)} onTimeUpdate={() => videoChanged()} onSeeked={() => videoChanged(true)} onError={() => setVideoError(true)} />
+        : <div className="video-placeholder"><div className="film-mark" aria-hidden="true">▷</div><strong>{videoError ? 'Видео не удалось воспроизвести' : 'Видео не привязано'}</strong><p>{videoError ? 'Проверьте файл и его кодек.' : 'Эпизод доступен по данным реплея.'}</p><div className="video-options"><a href="#video-setup" onClick={() => document.querySelector<HTMLDetailsElement>('#video-setup')?.setAttribute('open', '')}>Как подключить видео ↗</a><button type="button" className="jump-button" onClick={refreshVideo}>Проверить видео</button></div></div>}
       <div className="timeline">
-        <div className="clock-line"><div><span>Игровое время события</span><strong>{clock(episode.game_time_seconds, true)}</strong></div><div><span>Время реплея</span><strong>{clock(frame?.replay_time_seconds ?? (tick === episode.tick ? episode.replay_time_seconds : null), true)}</strong></div><div><span>Время видео</span><strong>{clock(videoSeconds, true)}</strong></div></div>
+        <div className="clock-line"><div><span>Игровое время события</span><strong>{clock(episode.game_time_seconds, true)}</strong></div><div><span>Время реплея</span><strong>{clock(frame?.replay_time_seconds ?? (!uncalibrated && tick === episode.tick ? episode.replay_time_seconds : null), true)}</strong></div><div><span>Время видео</span><strong>{clock(videoSeconds, true)}</strong></div></div>
         <label className="scrubber"><span>Тик <b>{numbers.format(tick)}</b></span><input aria-label="Тик реплея" type="range" min={start} max={end} value={Math.min(end, Math.max(start, tick))} disabled={start === end} onChange={event => seek(Number(event.target.value))} /><button type="button" className="jump-button" onClick={() => seek(episode.tick)}>К событию</button></label>
-        {videoSeconds != null && episode.video && interpolate(episode.video.sync_points, videoSeconds, 'video_seconds', 'tick') == null && <p className="helper">Текущая позиция видео за пределами отмеченных точек синхронизации.</p>}
+        {uncalibrated && <p className="helper">Текущая позиция видео за пределами отмеченных точек синхронизации.</p>}
         {episode.kind === 'death_reincarnation_unknown' && <p className="helper">В этой записи тип воскрешения не подтверждён.</p>}
       </div>
     </section>
@@ -214,4 +220,5 @@ function Distances({ frame }: { frame: Frame | null }) {
   </section>;
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+const inspectorRoute = window.location.pathname.replace(/\/$/, '') === '/inspector';
+createRoot(document.getElementById('root')!).render(<StrictMode>{inspectorRoute ? <ReplayInspector /> : <Landing />}</StrictMode>);

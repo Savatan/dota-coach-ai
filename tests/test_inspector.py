@@ -3,6 +3,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.import_replay import ReplayImporter, SOURCE2_HEADER
 from backend.main import create_app
 
 
@@ -34,7 +35,8 @@ def storage(tmp_path):
     export = {
         "match_id": "42", "schema_version": 2, "game_build": 7, "last_tick": 720,
         "players": [{"player_id": 0, "name": "Player", "hero": "npc_dota_hero_lion", "team": 2, "steam_id64": "76561198000000421"},
-                    {"player_id": 1, "name": "Other", "hero": "npc_dota_hero_sniper", "team": 3}],
+                    {"player_id": 1, "name": "Other", "hero": "npc_dota_hero_sniper", "team": 3},
+                    {"name": "Unidentified", "hero": "npc_dota_hero_axe", "team": 3}],
         "target_player": {"player_id": 0}, "tick_interval_seconds": 1 / 30,
         "hero_deaths": [
             {"tick": 600, "time_seconds": -1.5, "victim_hero": "npc_dota_hero_lion", "victim_team": 2, "reincarnating": True},
@@ -67,7 +69,7 @@ def test_catalog_players_and_compact_ep_window(client):
     assert client.get("/api/matches").json() == [{"match_id": "42", "schema_version": 2, "game_build": 7, "last_tick": 720}]
     assert client.get(MATCH).json()["preferred_player_id"] == 0
     roster = client.get(f"{MATCH}/players").json()
-    assert [row["player_id"] for row in roster] == [0, 1]
+    assert [row["player_id"] for row in roster] == [0, 1, None]
     assert "steam_id64" not in roster[0]
     selected = client.get(f"{PLAYER}/episodes").json()
     assert [(episode["tick"], episode["kind"]) for episode in selected] == [(600, "reincarnation")]
@@ -128,3 +130,29 @@ def test_bad_calibration_and_path_are_never_served(client, storage):
     assert client.get(DEATH).json()["video"] is None
     assert client.get("/api/videos/escape").status_code == 404
     assert client.get("/api/videos/bad").status_code == 404
+
+
+def test_import_publishes_only_a_completed_new_match(client, storage, monkeypatch):
+    def parse(_importer, replay, export):
+        assert replay.read_bytes() == SOURCE2_HEADER + b"test replay"
+        write_json(export, {"match_id": "43", "schema_version": 2, "players": []})
+
+    monkeypatch.setattr(ReplayImporter, "parse", parse)
+    data = SOURCE2_HEADER + b"test replay"
+    headers = {"Content-Type": "application/octet-stream"}
+    response = client.post("/api/import", content=data, headers=headers)
+    assert response.status_code == 200 and response.json() == {"match_id": "43", "already_imported": False}
+    assert client.get("/api/matches").json()[0]["match_id"] == "43"
+    response = client.post("/api/import", content=data, headers=headers)
+    assert response.json() == {"match_id": "43", "already_imported": True}
+    assert not list(storage.glob(".import-*"))
+
+
+def test_import_rejects_non_replays_and_oversized_bodies(client, storage, monkeypatch):
+    monkeypatch.setattr("backend.import_replay.MAX_REPLAY_BYTES", 16)
+    headers = {"Content-Type": "application/octet-stream"}
+    assert client.post("/api/import", content=b"not a demo", headers=headers).status_code == 422
+    assert client.post("/api/import", content=SOURCE2_HEADER + b"x" * 10, headers=headers).status_code == 413
+    assert client.post("/api/import", json={"file": "replay.dem"}).status_code == 415
+    assert len(client.get("/api/matches").json()) == 1
+    assert not list(storage.glob(".import-*"))

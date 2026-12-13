@@ -1,6 +1,7 @@
 export type Match = { match_id: string; game_build?: number; last_tick?: number };
 export type MatchDetail = Match & { preferred_player_id: number | null; tick_interval_seconds?: number | null };
-export type Player = { player_id: number; name: string | null; hero: string | null; team: number | null };
+export type Player = { player_id: number | null; name: string | null; hero: string | null; team: number | null };
+export type SelectablePlayer = Player & { player_id: number };
 export type EpisodeSummary = {
   id: string; tick: number; game_time_seconds: number | null; kind: string; attacker_unit: string | null;
 };

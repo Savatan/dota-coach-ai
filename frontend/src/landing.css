@@ -1,0 +1,134 @@
+.landing {
+  --torn-bottom: polygon(0 0,100% 0,100% 89%,98% 90%,97% 88%,95% 91%,94% 93%,92% 91%,90% 94%,89% 92%,87% 90%,85% 92%,83% 95%,81% 94%,80% 93%,78% 96%,76% 93%,74% 94%,72% 95%,70% 91%,68% 92%,67% 95%,65% 94%,63% 97%,62% 96%,60% 99%,58% 97%,57% 100%,55% 97%,53% 96%,51% 99%,49% 98%,46% 95%,44% 96%,42% 94%,40% 95%,37% 91%,35% 92%,33% 89%,31% 90%,29% 92%,28% 90%,26% 88%,24% 89%,23% 86%,21% 87%,18% 84%,16% 85%,14% 82%,12% 83%,10% 81%,8% 82%,6% 79%,5% 80%,3% 77%,1% 78%,0 76%);
+  --brush: polygon(4% 29%,11% 22%,9% 15%,21% 17%,33% 10%,40% 13%,48% 5%,61% 8%,69% 2%,72% 12%,90% 8%,86% 17%,97% 19%,89% 29%,98% 35%,100% 47%,92% 53%,96% 62%,85% 65%,91% 76%,79% 74%,73% 86%,58% 84%,49% 94%,32% 89%,23% 100%,25% 88%,10% 92%,16% 79%,5% 75%,10% 68%,1% 64%,6% 53%,0 47%,8% 41%);
+  color-scheme: light;
+  color: var(--ink);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='170'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .11 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23grain)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 10% 48%, #e0dcd2 0, transparent 39%),
+    radial-gradient(ellipse at 98% 83%, #e3e0d7 0, transparent 41%),
+    var(--paper);
+}
+.landing-hero, .video-chapter, .landing-finale { color-scheme: dark; color: var(--text); isolation: isolate; position: relative; }
+.landing-hero {
+  display: grid;
+  align-items: center;
+  min-height: max(580px, 87svh);
+  margin-top: -1px;
+  overflow: hidden;
+  background: #101214 url('/inspector-battle.webp') 64% 38% / cover no-repeat;
+  clip-path: var(--torn-bottom);
+}
+.landing-hero::before, .video-chapter::before, .landing-finale::before, .ink-shard { content: ''; position: absolute; z-index: -1; pointer-events: none; }
+.landing-hero::before { inset: 0; background: linear-gradient(90deg, #101214de 0%, #101214a9 27%, #10121428 62%, #10121406), linear-gradient(0deg,#101214 0%,#10121430 33%,transparent 60%); }
+.landing-stage { padding-block: 36px max(118px, 17svh); }
+.hero-copy { max-width: 660px; animation: chapter-in .65s ease-out both; }
+.chapter-index { display: block; color: var(--red); font: 800 clamp(40px, 6vw, 86px)/.88 "Segoe UI", Arial, sans-serif; letter-spacing: -.09em; }
+.hero-index { color: #f5f3ef; margin-bottom: 15px; font-size: clamp(67px, 9.5vw, 136px); }
+.hero-index span { display: inline-block; vertical-align: top; margin: .075em 0 0 .11em; color: #dd7469; font-size: .43em; letter-spacing: 0; }
+.landing h1, .landing h2 { font-family: var(--serif); font-weight: 400; line-height: .96; letter-spacing: -.052em; }
+.landing h1 { font-size: clamp(43px, 5.2vw, 88px); }
+.landing h2 { font-size: clamp(35px, 5vw, 72px); }
+.hero-subtitle { margin-top: 15px; max-width: 460px; color: #efc3b9; font: 400 clamp(18px, 2.45vw, 31px)/1.16 var(--serif); }
+.hero-description { margin-top: 15px; max-width: 380px; color: #e2d9d4; font-size: 14px; line-height: 1.65; }
+.landing-actions { margin-top: 25px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 27px; }
+.primary-action { display: inline-flex; align-items: center; justify-content: center; gap: 16px; max-width: 100%; padding: 11px 15px; background: var(--red); border: 1px solid #aa5a50; color: #fff3ef; font-size: 13px; font-weight: 700; }
+.primary-action:hover { background: var(--red-accent); border-color: #d18879; }
+.primary-action:disabled { opacity: .7; cursor: wait; }
+.primary-action span, .text-action span { line-height: 1; font-size: 16px; }
+.text-action { display: inline-flex; align-items: center; gap: 7px; color: #e9ded8; border-bottom: 1px solid #a48b83; padding: 4px 0; font-size: 12px; }
+.text-action:hover { color: #f3b7ab; border-color: #d27b6e; }
+.upload-status { margin-top: 10px; color: #efd2ca; font-size: 12px; line-height: 1.55; }
+.embers { position: absolute; inset: 0; pointer-events: none; }
+.embers i { position: absolute; left: 67%; top: 62%; width: 4px; height: 2px; background: #c5775b; border-radius: 50%; opacity: .48; animation: ember-drift 6s ease-in-out infinite alternate; }
+.embers i:nth-child(2) { left: 82%; top: 42%; animation-delay: -2s; }
+.embers i:nth-child(3) { left: 76%; top: 77%; animation-delay: -4s; }
+.embers i:nth-child(4) { left: 91%; top: 68%; animation-delay: -5s; }
+.embers i:nth-child(5) { left: 58%; top: 70%; animation-delay: -3s; }
+.paper-chapter { position: relative; display: grid; align-items: center; }
+.analysis-chapter { grid-template-columns: minmax(0, .87fr) minmax(0, 1.13fr); min-height: 515px; margin-top: -12px; gap: 12px 22px; padding-block: 28px 45px; }
+.analysis-heading, .coach-copy { position: relative; z-index: 3; }
+.paper-chapter .chapter-index { margin-bottom: 10px; }
+.analysis-heading > p, .coach-copy > p { max-width: 400px; margin-top: 15px; color: #544d48; font-size: 14px; line-height: 1.65; }
+.analysis-scene, .coach-scene { position: relative; min-height: 410px; isolation: isolate; }
+.ink-shard { inset: -10px -8px -15px; background: #19191b url('/inspector-battlefield.webp') center / cover no-repeat; clip-path: var(--brush); }
+.ink-shard::after { content: ''; position: absolute; inset: 0; background: #16161984; }
+.chapter-figure { position: absolute; display: block; height: 112%; width: 73%; object-fit: contain; object-position: center bottom; pointer-events: none; }
+.analysis-figure { right: 2%; bottom: -7%; }
+.field-note, .red-note { padding: 14px 15px; box-shadow: 0 4px 15px #16131532; }
+.field-note { background: var(--paper); color: var(--ink); }
+.red-note { background: var(--red); color: #fff0e9; }
+.field-note h3, .red-note h3 { font: 400 19px var(--serif); margin-bottom: 5px; overflow-wrap: anywhere; }
+.field-note p, .red-note p { font-size: 12px; line-height: 1.48; }
+.analysis-note { position: absolute; width: min(199px, 49%); top: 9%; right: 0; }
+.analysis-note h3 { font-size: 17px; }
+.analysis-red { position: absolute; width: min(186px, 48%); left: -4%; bottom: 8%; }
+.analysis-caption { grid-column: 1 / -1; margin-top: 28px; justify-self: end; max-width: 450px; color: #4f4844; border-top: 1px solid #aaa196; padding-top: 12px; font-size: 12px; line-height: 1.58; }
+.video-chapter { padding-block: 78px 91px; }
+.video-chapter::before { inset: 0; background: linear-gradient(90deg,#18171ae9,#18171aa8), url('/inspector-battlefield.webp') center 53% / cover, #181a1d; clip-path: polygon(0 11%,4% 12%,8% 10%,12% 7%,15% 9%,18% 5%,22% 7%,26% 4%,30% 6%,33% 5%,38% 2%,41% 3%,45% 1%,49% 4%,54% 3%,58% 1%,61% 4%,66% 6%,71% 5%,74% 7%,79% 4%,84% 8%,89% 7%,94% 11%,100% 8%,100% 87%,97% 86%,94% 90%,90% 88%,87% 91%,81% 91%,77% 95%,72% 94%,67% 96%,63% 95%,60% 98%,56% 96%,53% 100%,48% 96%,44% 95%,40% 97%,34% 94%,30% 91%,27% 94%,21% 91%,17% 92%,13% 88%,9% 89%,4% 85%,0 86%); }
+.video-chapter-inner { display: grid; grid-template-columns: minmax(0,1.08fr) minmax(0,.92fr); gap: 24px clamp(35px,8vw,130px); align-items: center; }
+.video-chapter .chapter-index { color: #d18a7e; margin-bottom: 10px; }
+.video-intro > p { margin: 15px 0 17px; color: #ddd4cf; font-size: 14px; line-height: 1.6; max-width: 420px; }
+.video-notes { margin: 0; border-top: 1px solid #a07872; }
+.video-notes > div { padding: 12px 0; border-bottom: 1px solid #6f5755; }
+.video-notes dt { color: #f4d0c6; font: 400 20px var(--serif); }
+.video-notes dd { margin: 4px 0 0; color: #e2d6d3; font-size: 12px; line-height: 1.5; }
+.coach-chapter { grid-template-columns: minmax(0, 1.06fr) minmax(0, .94fr); gap: clamp(18px,5vw,66px); padding-block: 44px 68px; }
+.coach-scene .ink-shard { background-position: left center; transform: scaleX(-1); }
+.coach-figure { left: 12%; bottom: -5%; }
+.coach-red { position: absolute; left: 0; top: 53%; width: min(145px, 43%); font: 400 16px/1.26 var(--serif); }
+.position-list { list-style: none; padding: 0; margin: 17px 0 0; border-top: 1px solid #aea499; }
+.position-list li { border-bottom: 1px solid #aea499; }
+.position-list a { display: grid; grid-template-columns: 39px minmax(0, 1fr) 22px; align-items: center; gap: 8px; padding: 7px 7px 7px 0; }
+.position-list a:hover { background: #e6ddd6; color: #672520; }
+.position-list span { color: var(--red); font: 750 16px Consolas, monospace; }
+.position-list strong { font: 400 20px var(--serif); }
+.position-list i { color: var(--red); font-style: normal; }
+.landing-finale { padding-block: 81px 43px; }
+.landing-finale::before { inset: 0; background: linear-gradient(90deg,#101214ec,#1012147e 65%), url('/inspector-battlefield.webp') right 46% / cover, var(--deep); clip-path: polygon(0 19%,5% 20%,8% 16%,13% 19%,18% 14%,22% 12%,24% 16%,29% 10%,32% 8%,36% 9%,42% 4%,47% 7%,50% 2%,54% 5%,58% 0%,61% 4%,65% 5%,69% 8%,71% 7%,74% 11%,79% 11%,82% 13%,87% 12%,90% 16%,94% 15%,97% 19%,100% 17%,100% 100%,0 100%); }
+.finale-inner { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px 25px; }
+.landing-finale h2 { font-size: clamp(30px, 5vw, 67px); }
+.landing-finale .upload-status { flex-basis: 100%; }
+body:has(.landing) .footer { margin-top: 0; }
+@keyframes chapter-in { from { opacity: .35; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes ember-drift { from { transform: translate(0, 8px) rotate(23deg); opacity: .24; } to { transform: translate(17px, -15px) rotate(32deg); opacity: .56; } }
+@keyframes figure-drift { from { transform: translateY(16px); opacity: .84; } to { transform: translateY(-10px); opacity: 1; } }
+@keyframes hero-pan { to { background-position: 64% 52%; } }
+@supports (animation-timeline: view()) {
+  .chapter-figure { animation: figure-drift linear both; animation-timeline: view(); animation-range: entry 0% exit 100%; }
+  @media (min-width: 900px) {
+    .landing-hero { animation: hero-pan linear both; animation-timeline: scroll(root block); animation-range: 0 72svh; }
+  }
+}
+@media (min-width: 1700px) {
+  .landing-hero { background-position: 64% 40%; }
+}
+@media (max-width: 900px) {
+  .landing-hero { min-height: max(520px, 81svh); }
+  .analysis-chapter { margin-top: 0; min-height: 440px; }
+  .analysis-scene, .coach-scene { min-height: 335px; }
+  .analysis-red { left: 0; }
+}
+@media (max-width: 680px) {
+  .landing-hero { min-height: 620px; background-position: 73% 42%; }
+  .landing-hero::before { background: linear-gradient(90deg,#111214e8,#11121493 60%,#11121432), linear-gradient(0deg,#101214 0%,#10121455 38%, transparent 76%); }
+  .landing-stage { padding: 48px 6px 135px; }
+  .hero-description { font-size: 13px; max-width: 315px; }
+  .landing-actions { gap: 13px 15px; }
+  .analysis-chapter, .coach-chapter, .video-chapter-inner { grid-template-columns: minmax(0, 1fr); }
+  .analysis-chapter { margin-top: -11px; gap: 10px; padding: 12px 8px 26px; }
+  .analysis-caption { justify-self: start; }
+  .analysis-scene, .coach-scene { min-height: 325px; }
+  .ink-shard { inset-inline: -3px; }
+  .analysis-note { top: 12%; width: min(214px, 66%); }
+  .analysis-red { bottom: 5%; }
+  .video-chapter { padding-block: 68px 74px; }
+  .video-chapter-inner { padding-inline: 8px; gap: 20px; }
+  .coach-chapter { padding: 28px 8px 29px; gap: 14px; }
+  .coach-copy { grid-row: 1; }
+  .landing-finale { padding-block: 63px 30px; }
+  .finale-inner { padding-inline: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing-hero, .hero-copy, .embers i, .chapter-figure { animation: none !important; }
+}

@@ -4,13 +4,15 @@
 
 ## Replay Inspector на Windows 11
 
-Нужны Python 3.11+ и Node.js 22.12+ с npm. Из корня проекта в PowerShell:
+Нужны Python 3.11+ и Node.js 22.12+ с npm. Для импорта `.dem` нужен Go с версией из `replay-parser/go.mod`. Из корня проекта в PowerShell:
 
 ```powershell
 .\scripts\inspector.ps1 -Setup
 ```
 
-Откройте `http://127.0.0.1:8000/`. При следующих запусках `-Setup` можно опустить. `-Port 8010` меняет порт. Если Python доступен только по полному пути, перед запуском укажите его в `$env:DOTACOACH_PYTHON`.
+Откройте `http://127.0.0.1:8000/` для художественной главной страницы или `http://127.0.0.1:8000/inspector` для рабочей области. При следующих запусках `-Setup` можно опустить. `-Port 8010` меняет порт. Если Python доступен только по полному пути, перед запуском укажите его в `$env:DOTACOACH_PYTHON`.
+
+Кнопка «Загрузить демку» принимает `.dem` Source 2 размером до 512 МиБ. FastAPI передаёт временный файл существующему Go-парсеру, добавляет успешную выгрузку в `storage` и открывает матч в инспекторе. При повторной загрузке открывается уже существующая выгрузка. Видео по-прежнему подключается отдельно по метаданным фрагмента.
 
 Инспектор читает реальные выгрузки из `storage`. Если есть несколько выгрузок матча, выбирается наиболее полная по версии схемы и размеру файла. Выберите матч, игрока и эпизод. Позиция задаётся вручную в интерфейсе. Из журнала боевых событий выводятся только записи, связанные с выбранным игроком. На шкале доступны реальные снимки телеметрии с отдельным номером тика снимка.
 
@@ -31,6 +33,33 @@
 
 Первая и последняя точки должны соответствовать `start_tick` и `end_tick`. Тик и время видео должны строго возрастать. Добавляйте промежуточные точки там, где изменялась скорость воспроизведения. Если в записи был монтажный разрыв, разметьте отдельные фрагменты. Игровое время показывается отдельно, а переход видео к событию рассчитывается только по заданным точкам. Если на тик события подходит несколько фрагментов, открывается самый короткий. При отсутствии сопоставленного видео доступны остальные данные эпизода.
 
+Пример создания манифеста из измеренных значений в PowerShell. Дробные секунды вводите через точку. `null` в примере можно заменить известным игровым временем на первой отметке.
+
+```powershell
+$videoFolder = New-Item -ItemType Directory -Force 'storage/videos'
+$clipName = Read-Host 'Имя уже скопированного видео с расширением'
+$firstTick = [int](Read-Host 'Первый подтверждённый тик')
+$lastTick = [int](Read-Host 'Последний подтверждённый тик')
+$meta = @{
+    match_id = Read-Host 'ID матча'
+    player_id = [int](Read-Host 'ID игрока из JSON')
+    file = $clipName
+    start_tick = $firstTick
+    end_tick = $lastTick
+    start_game_time_seconds = $null
+    duration_seconds = [double](Read-Host 'Длительность видео в секундах')
+    sync_points = @(
+        @{tick = $firstTick; video_seconds = [double](Read-Host 'Секунда видео для первого тика')}
+        @{tick = $lastTick; video_seconds = [double](Read-Host 'Секунда видео для последнего тика')}
+    )
+}
+$manifest = Join-Path $videoFolder.FullName ([IO.Path]::GetFileNameWithoutExtension($clipName) + '.json')
+if (Test-Path -LiteralPath $manifest) { throw 'Манифест с таким именем уже есть. Отредактируйте его напрямую.' }
+$meta | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifest -Encoding utf8
+```
+
+Используйте латинские буквы, цифры, дефис или подчёркивание в имени манифеста. В инспекторе нажмите «Проверить видео» на выбранном эпизоде.
+
 API возвращает каталог, карточку матча, состав, эпизоды, один выбранный эпизод и состояние на тике. Полная выгрузка в браузер не передаётся. Поток MP4 или WebM поддерживает перемотку через HTTP Range. [FileResponse в Starlette](https://starlette.dev/responses/#fileresponse)
 
 Контракт будущего аналитического модуля находится в `backend/analysis.py`. Он принимает эпизод, телеметрию, боевые события и видеокадры с привязкой к тикам. Выводы аналитика должны ссылаться на тики наблюдений.
@@ -40,6 +69,21 @@ API возвращает каталог, карточку матча, соста
 cd replay-parser
 go test ./...
 ```
+
+<details>
+<summary>Иллюстрация интерфейса</summary>
+
+Встроенный ImageGen использован для обложки `frontend/public/inspector-battle.webp`, панорамы `frontend/public/inspector-battlefield.webp` и прозрачных фигур `frontend/public/inspector-analysis.webp`, `frontend/public/inspector-coach.webp`. Иллюстрации показывают оригинальных фантазийных персонажей. Игровое видео подключается только к соответствующим эпизодам.
+
+> Use case: stylized-concept. A 2.45:1 wide original dark fantasy header artwork, no graphic design elements or typography. The user's image is a mood reference for a coal-black battlefield and oxblood accent. An original scarred red-skinned veteran warrior in battered blackened iron armour and a stitched dark cloak, carrying a weighty chipped war hammer downwards, chest-up on the right half of the frame with face around x=69%, chin down and focused. Folklore and woodcut-inspired armor shapes, swept cloth, dark rock, pale smoke and a few ember flecks. Restrained palette: near-black India ink, graphite, deep dried crimson and desaturated bone highlights. Strong chiaroscuro, realistic physically rendered collectible game key art. Leave the left 44% dark, visually quiet and usable for overlaid white copy. Fade the periphery and lower edge into near-black. Original character design, no existing game character, no skulls as iconography, no gore, no logos, no text, no marks, no interface.
+
+> Use case: stylized-concept. A wide 3:1 triptych composition without borders, one seamless hand-painted dark-fantasy concept artwork for three cropped editorial match cards. Three separate focal points at x=16%, 50%, 83% in the middle vertically: a war veteran in black plate in smoke with crimson cloth, a windswept jagged black stone fortress with a thin burning orange horizon, a silent battle standard with oxidised armour and red ember wisps. Low saturation charcoal, dark cool gray, black India ink washes, rust-red only in selective accents, subtle paper grain, strongly readable silhouettes. Keep bottom darker to receive pale UI labels. Original designs, no existing game characters, no text, no marks or interface.
+
+> Use case: stylized-concept. A vertically framed isolated original dark-fantasy figure for a cutout in a textured editorial web collage. Full body, premium photoreal fantasy game concept art of a tall fire-scarred spectral guardian with an expressive asymmetrical black iron mask, obsidian lamellar armor with restrained ribbons of dried red enamel and a tattered long mantle curving gently toward bottom left. Graphite black, bone edge lighting, charcoal bruised red, vivid controlled contrast, crisp entire silhouette in frame. A few dark smoke wisps attached to the feet and hem only, no floor or background, genuinely transparent background. Original figure not any existing franchise character. No weapon necessary, no smoke over the face, no text, no marks or UI.
+
+> Use case: stylized-concept. Isolated transparent-background full-body editorial illustration. Original veteran black-armored commander in a heavy weathered cloth mantle with selective muted rust-red material, a pale sharp face seen in three-quarter, one arm holding a rolled battle chart at the side. Front three-quarter pose, off-axis profile toward left, tall sculptural silhouette, elegant medieval fantasy visual storytelling, realistic textured metal, India ink shadow from mild dramatic lighting, all edges and complete boots inside artwork. Little attached dry-brush smoke near feet only, no background. No text, no heraldic marks, no interface, no existing game character.
+
+</details>
 
 ## Разбор записи матча
 
