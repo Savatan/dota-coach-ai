@@ -109,7 +109,7 @@ def actors(event: dict) -> tuple[int | None, int | None]:
 @lru_cache(maxsize=1)
 def load_replay(source: Export, match_id: str) -> "Replay":
     replay = Replay(match_id)
-    keys = DETAIL_FIELDS | {"target_player", "players.item", "hero_deaths.item", "hero_states.item", "combat_events.item", "situations.item"}
+    keys = DETAIL_FIELDS | {"target_player", "players.item", "hero_deaths.item", "hero_states.item", "combat_events.item", "action_state_changes.item", "situations.item"}
     for key, value in records(source.path, keys):
         if key == "players.item":
             player = public_player(value)
@@ -126,6 +126,13 @@ def load_replay(source: Export, match_id: str) -> "Replay":
                 event = event_projection(value)
                 for player_id in set(actors(event)) - {None}:
                     replay.events.setdefault(player_id, []).append(event)
+        elif key == "action_state_changes.item":
+            if not isinstance(value, dict):
+                continue
+            player_id, tick, kind, slot = (value.get(field) for field in ("player_id", "tick", "kind", "slot"))
+            state = value.get("state")
+            if all(isinstance(index, int) for index in (player_id, tick, slot)) and kind in ("ability", "item") and (state is None or isinstance(state, dict)):
+                replay.action_changes.setdefault(player_id, {}).setdefault((kind, slot), []).append((tick, state))
         elif key == "situations.item":
             for frame in (value.get("at") or {}).get("frames", []):
                 if isinstance(frame.get("tick"), int):
@@ -139,6 +146,9 @@ def load_replay(source: Export, match_id: str) -> "Replay":
     for player_id, events in replay.events.items():
         events.sort(key=lambda event: event["tick"])
         replay.event_ticks[player_id] = [event["tick"] for event in events]
+    for slots in replay.action_changes.values():
+        for changes in slots.values():
+            changes.sort(key=lambda change: change[0])
     return replay
 
 
@@ -153,6 +163,7 @@ class Replay:
         self.frame_ticks: list[int] = []
         self.events: dict[int, list[dict]] = {}
         self.event_ticks: dict[int, list[int]] = {}
+        self.action_changes: dict[int, dict[tuple[str, int], list[tuple[int, dict | None]]]] = {}
 
     def player(self, player_id: int) -> dict:
         if player_id not in self.players:
@@ -200,6 +211,19 @@ class Replay:
         interval = self.info.get("tick_interval_seconds")
         close = sample is not None and (sample == tick or isinstance(interval, (int, float)) and interval > 0 and (tick - sample) * interval <= 2)
         return {"requested_tick": tick, "frame": self.project_frame(self.frames[sample], player_id) if close else None}
+
+    def actions(self, player_id: int, tick: int) -> dict:
+        self.player(player_id)
+        states = []
+        for (kind, slot), changes in sorted(self.action_changes.get(player_id, {}).items()):
+            index = bisect_right(changes, tick, key=lambda change: change[0]) - 1
+            if index < 0:
+                continue
+            observed_tick, state = changes[index]
+            if state is not None:
+                fields = ("entity_class", "cooldown_seconds", "charges", "frozen_cooldown", "indefinite_cooldown")
+                states.append({"kind": kind, "slot": slot, "observed_tick": observed_tick, **{key: state.get(key) for key in fields}})
+        return {"requested_tick": tick, "actions": states}
 
     def project_frame(self, frame: dict, player_id: int) -> dict:
         heroes = frame.get("heroes", [])

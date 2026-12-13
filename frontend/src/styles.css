@@ -44,6 +44,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .topbar nav a:hover, .topbar nav a[aria-current] { color: var(--text); border-color: #b3564b; }
 .workspace { display: inline-flex; align-items: center; gap: 7px; color: #dfcbc3; font-size: 11px; white-space: nowrap; }
 .workspace:hover { color: var(--text); }
+.workspace-mobile { display: none; }
 .workspace i, .status-pill i { display: inline-block; flex: none; width: 5px; height: 5px; border-radius: 50%; background: #c36758; }
 .eyebrow { color: #d7a095; font-size: 10px; font-weight: 750; line-height: 1.4; letter-spacing: .19em; display: flex; gap: 8px; align-items: center; }
 .eyebrow i { display: inline-block; width: 15px; height: 1px; background: #b96154; }
@@ -106,11 +107,18 @@ h1, h2, h3, h4, p { margin: 0; }
 .clock-line span { color: var(--muted); font-size: 10px; }
 .clock-line strong { color: #f5eee7; font: 600 16px Consolas, monospace; }
 .scrubber { display: flex; align-items: center; gap: 9px; margin-top: 11px; }
-.scrubber span { font-size: 11px; color: var(--muted); white-space: nowrap; }
-.scrubber input { accent-color: #c96859; min-width: 0; flex: 1; }
+.scrubber label { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.tick-track { min-width: 48px; flex: 1; position: relative; padding-top: 13px; }
+.tick-track input { display: block; width: 100%; margin: 0; accent-color: #c96859; }
+.tick-markers { position: absolute; inset: 0 7px auto; height: 15px; }
+.tick-markers button { display: grid; place-items: center; position: absolute; z-index: 1; transform: translateX(-50%); top: 0; width: 16px; height: 15px; padding: 0; background: transparent; border: 0; }
+.tick-markers button::before { content: ''; width: 5px; height: 5px; margin-bottom: 4px; background: #e48c7c; transform: rotate(45deg); }
+.tick-markers .revival::before { width: 7px; height: 7px; border: 1px solid #e9d8b7; border-radius: 50%; background: transparent; transform: none; }
 .scrubber b { color: #ecc4b7; }
 .jump-button, .notice button { border: 1px solid #795451; background: #372629; padding: 5px 8px; font-size: 11px; color: #f8e6e1; white-space: nowrap; }
 .jump-button:hover, .notice button:hover { background: #542f2e; border-color: #b6786f; }
+.jump-button[aria-pressed=true] { border-color: #de9487; background: #542f2e; }
+.jump-button:disabled { opacity: .6; cursor: default; }
 .telemetry { grid-area: 2 / 1 / 3 / -1; min-width: 0; margin-top: 12px; scroll-margin-top: 15px; }
 .stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .stat { position: relative; min-height: 78px; display: grid; align-content: center; gap: 4px; padding: 10px 12px 13px; border: 1px solid var(--line); background: var(--surface); }
@@ -121,9 +129,17 @@ h1, h2, h3, h4, p { margin: 0; }
 .stat.level strong, .outgoing, .ally { color: var(--green); }
 .stat small { color: #c5b2a9; font-size: .56em; }
 .stat-track { position: absolute; bottom: 0; left: 0; right: 0; height: 2px; background: #3d3035; }
-.stat-track i { display: block; height: 100%; background: #bb6458; }
+.stat-track i { display: block; height: 100%; background: #bb6458; transition: width .16s ease-out; }
 .detail-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(225px, 1fr); gap: 15px; margin-top: 14px; align-items: start; }
 .detail-panel { min-width: 0; }
+.context-panels { display: grid; gap: 12px; min-width: 0; }
+.action-readout .panel-heading { display: list-item; padding-left: 16px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.action-readout .panel-heading::marker { color: var(--rust); }
+.action-rows { max-height: 330px; overflow: auto; scrollbar-color: #77534c #17191c; }
+.action-row { display: flex; justify-content: space-between; gap: 9px; border-top: 1px solid var(--line); padding: 8px 13px; font-size: 12px; }
+.action-row > div { min-width: 0; overflow-wrap: anywhere; }
+.action-row b { color: #e9c0b3; text-align: right; }
+.action-row small { display: block; margin-top: 3px; color: var(--muted); font-weight: 400; }
 .tab-bar, .damage-filter { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 11px; border-bottom: 1px solid #383438; }
 .tab-bar button, .damage-filter button, .more { padding: 6px 9px; background: transparent; border: 1px solid transparent; color: var(--muted); font-size: 12px; }
 .tab-bar button:hover, .damage-filter button:hover, .more:hover { color: var(--text); }

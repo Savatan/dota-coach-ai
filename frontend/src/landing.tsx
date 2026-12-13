@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 
 export const roles = ['Керри', 'Мид', 'Оффлейн', 'Поддержка', 'Полная поддержка'];
 
@@ -12,7 +12,7 @@ export function SiteHeader({ inspector = false }: { inspector?: boolean }) {
         {inspector ? <><a href="#inspector" aria-current="page">Матч</a><a href="#telemetry">Телеметрия</a><a href="#archive">Архив</a></>
           : <><a href="#analysis">Анализ</a><a href="#video-review">Видеоразбор</a><a href="#coach">Позиции</a></>}
       </nav>
-      <a className="workspace" href={inspector ? '#video-setup' : '/inspector'}><i /> {inspector ? 'Подключить видео' : 'Replay Inspector'}</a>
+      <a className="workspace" href={inspector ? '#video-setup' : '/inspector'}><i /> {inspector ? 'Подключить видео' : <><span className="workspace-desktop">Replay Inspector</span><span className="workspace-mobile">Инспектор</span></>}</a>
     </div>
   </header>;
 }
@@ -22,9 +22,19 @@ export function SiteFooter() {
 }
 
 export function Landing() {
+  const landing = useRef<HTMLElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    let stop: (() => void) | undefined;
+    void import('./landing-motion').then(({ animateLanding }) => {
+      if (active && landing.current) stop = animateLanding(landing.current);
+    }).catch(error => console.warn('Не удалось запустить анимации главной страницы.', error));
+    return () => { active = false; stop?.(); };
+  }, []);
 
   async function importReplay(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -58,9 +68,16 @@ export function Landing() {
   return <>
     <SiteHeader />
     <input ref={fileInput} type="file" accept=".dem" hidden onChange={importReplay} />
-    <main className="landing">
+    <main className="landing" ref={landing}>
       <section className="landing-hero" aria-labelledby="page-title">
-        <div className="embers" aria-hidden="true"><i /><i /><i /><i /><i /></div>
+        <div className="hero-art" aria-hidden="true">
+          <div className="hero-background" />
+          <div className="hero-far-smoke" />
+          <div className="hero-figure-layer"><picture><source media="(max-width: 680px)" srcSet="/warlord-mobile.webp" /><img className="hero-figure" src="/warlord.webp" alt="" width="1100" height="1100" fetchPriority="high" /></picture></div>
+          <div className="hero-smoke" />
+          <canvas className="embers" />
+        </div>
+        <div className="hero-intro" aria-hidden="true"><i /><b>DC</b><i /></div>
         <div className="shell landing-stage">
           <div className="hero-copy">
             <div className="chapter-index hero-index" aria-hidden="true">01<span>+</span></div>
@@ -74,9 +91,12 @@ export function Landing() {
             {uploading && <p className="upload-status" role="status">Запись обрабатывается локально. После разбора откроется инспектор матча.</p>}
             {error && <p className="upload-status" role="alert">{error}</p>}
           </div>
+          <span className="hero-rule" aria-hidden="true" />
         </div>
       </section>
 
+      <div className="paper-story">
+      <div className="ink-spine" aria-hidden="true" />
       <section className="shell analysis-chapter paper-chapter" id="analysis" aria-labelledby="analysis-heading">
         <div className="analysis-heading">
           <span className="chapter-index" aria-hidden="true">02.</span>
@@ -84,7 +104,6 @@ export function Landing() {
           <p>Посмотри, что происходило в момент эпизода: где находились герои, какой урон они получили и какие способности применили.</p>
         </div>
         <div className="analysis-scene">
-          <div className="ink-shard" aria-hidden="true" />
           <img className="analysis-figure chapter-figure" src="/inspector-analysis.webp" alt="" loading="lazy" width="800" height="1200" />
           <section className="field-note analysis-note"><h3>Позиционирование</h3><p>Положение героя по тикам и расстояния до союзников и противников.</p></section>
           <section className="red-note analysis-red"><h3>В моменте</h3><p>Смерти и воскрешения, полученный урон, способности и предметы.</p></section>
@@ -100,28 +119,30 @@ export function Landing() {
             <p>Открой эпизод в инспекторе и сопоставь видео из клиента Dota 2 с событиями матча по тикам.</p>
             <a className="primary-action" href="/inspector">Открыть Replay Inspector <span aria-hidden="true">↗</span></a>
           </div>
-          <dl className="video-notes">
-            <div><dt>Оригинальный реплей</dt><dd>Подключи локальный MP4 или WebM и возвращайся к нужному кадру по шкале тиков.</dd></div>
-            <div><dt>Три шкалы времени</dt><dd>Игровое время, время реплея и позиция в видео показаны отдельно.</dd></div>
-            <div><dt>Голосовой разбор</dt><dd>Объяснения и сравнение альтернативных решений — будущий этап разработки.</dd></div>
-          </dl>
+          <div className="video-notes">
+            <a className="video-link" href="/inspector#video-setup"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="7" width="26" height="18" rx="1"/><path d="m14 12 6 4-6 4z"/></svg><strong>Оригинальное видео Dota 2</strong><span>Как подключить свою запись ↗</span></a>
+            <p>Пауза, переход к событию и повтор доступны с привязанным видео. Голосовой разбор и разбор альтернатив в разработке.</p>
+          </div>
         </div>
       </section>
 
       <section className="shell coach-chapter paper-chapter" id="coach" aria-labelledby="coach-heading">
-        <div className="coach-scene"><div className="ink-shard" aria-hidden="true" /><img className="coach-figure chapter-figure" src="/inspector-coach.webp" alt="" loading="lazy" width="800" height="1200" /><div className="red-note coach-red">Позиция определяет, на что смотреть в эпизоде.</div></div>
+        <div className="coach-scene"><img className="coach-figure chapter-figure" src="/inspector-coach.webp" alt="" loading="lazy" width="800" height="1200" /><div className="red-note coach-red">Позиция определяет, на что смотреть в эпизоде.</div></div>
         <div className="coach-copy">
           <span className="chapter-index" aria-hidden="true">04.</span>
           <h2 id="coach-heading">ТВОЙ ЛИЧНЫЙ<br />ТРЕНЕР</h2>
           <p>Выбери позицию, с которой сыграл матч. Инспектор добавит её в контекст разбора.</p>
           <ol className="position-list">
-            {positions.map((position, index) => <li key={position}><a href={`/inspector?role=${index + 1}#inspector`}><span>{String(index + 1).padStart(2, '0')}</span><strong>{position}</strong><i aria-hidden="true">↗</i></a></li>)}
+            {positions.map((position, index) => <li key={position}><a href={`/inspector?role=${index + 1}#inspector`}><span>{String(index + 1).padStart(2, '0')}</span><div className="position-portrait" aria-hidden="true" /><strong>{position}</strong><i aria-hidden="true">↗</i></a></li>)}
           </ol>
         </div>
       </section>
+      </div>
 
       <section className="landing-finale" aria-labelledby="final-heading">
+        <img className="finale-figure" src="/sentinel.webp" alt="" loading="lazy" width="900" height="1125" />
         <div className="shell finale-inner"><h2 id="final-heading">ТВОЯ СЛЕДУЮЩАЯ ИГРА<br />НАЧИНАЕТСЯ ЗДЕСЬ</h2><button className="primary-action" type="button" disabled={uploading} onClick={() => fileInput.current?.click()}>{uploading ? 'Разбираем реплей…' : 'Загрузить реплей'} <span aria-hidden="true">↗</span></button>
+          {uploading && <p className="upload-status" role="status">Реплей обрабатывается локально.</p>}
           {error && <p className="upload-status" role="alert">{error}</p>}
         </div>
       </section>

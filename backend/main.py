@@ -68,6 +68,10 @@ def create_app(storage: Path | None = None, serve_frontend: bool = True) -> Fast
     def state(match_id: str, player_id: int, tick: Annotated[int, Query(ge=0)]):
         return read_replay(match_id).state(player_id, tick)
 
+    @app.get(player_path + "/actions")
+    def actions(match_id: str, player_id: int, tick: Annotated[int, Query(ge=0)]):
+        return read_replay(match_id).actions(player_id, tick)
+
     @app.api_route("/api/videos/{clip_id}", methods=["GET", "HEAD"])
     def video(clip_id: str):
         clip = clips.by_id(clip_id)

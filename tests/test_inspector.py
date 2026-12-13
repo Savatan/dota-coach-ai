@@ -51,7 +51,13 @@ def storage(tmp_path):
             {"kind": "buyback", "tick": 720, "source": {"player_id": 0}},
             {"kind": "damage", "tick": 721, "source": {"player_id": 0}, "target": {"player_id": 1}, "damage_amount": 50},
         ],
-        "action_state_changes": [{"this_array": "must not reach the browser"}],
+        "action_state_changes": [
+            {"this_array": "must not reach the browser"},
+            {"tick": 630, "player_id": 0, "kind": "ability", "slot": 0, "state": None},
+            {"tick": 570, "player_id": 0, "kind": "ability", "slot": 0, "state": {"entity_class": "lion_impale", "cooldown_seconds": 4.5}},
+            {"tick": 600, "player_id": 0, "kind": "item", "slot": 0, "state": {"entity_class": "item_blink", "cooldown_seconds": 0, "charges": 0}},
+            {"tick": 600, "player_id": 1, "kind": "item", "slot": 2, "state": {"entity_class": "item_tango"}},
+        ],
         "situations": [{"at": {"frames": [{"tick": 600, "replay_time_seconds": 20, "target": frame(600, 0)["heroes"][0],
                                            "others": [{"state": frame(600, 0)["heroes"][1]}]}]}}],
     }
@@ -98,6 +104,21 @@ def test_state_uses_previous_tick_and_declines_stale_values(client):
 def test_unknown_entities_return_404(client):
     for path in ("/api/matches/999", f"{MATCH}/players/8/episodes", f"{PLAYER}/episodes/missing", "/api/videos/missing"):
         assert client.get(path).status_code == 404
+
+
+def test_actions_use_only_observed_slots_and_apply_removals(client):
+    def actions(tick, player=0):
+        response = client.get(f"{MATCH}/players/{player}/actions", params={"tick": tick})
+        assert response.status_code == 200 and response.json()["requested_tick"] == tick
+        return response.json()["actions"]
+
+    assert actions(569) == []
+    ability, = actions(599)
+    assert (ability["entity_class"], ability["observed_tick"], ability["cooldown_seconds"], ability["charges"]) == ("lion_impale", 570, 4.5, None)
+    item, = actions(630)
+    assert (item["entity_class"], item["cooldown_seconds"], item["charges"]) == ("item_blink", 0, 0)
+    assert actions(630, 1)[0]["cooldown_seconds"] is None
+    assert client.get(f"{MATCH}/players/8/actions?tick=600").status_code == 404
 
 
 def manifest(file="clip.mp4", points=None, player=0):

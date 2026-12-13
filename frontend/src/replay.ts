@@ -24,6 +24,10 @@ export type Episode = EpisodeSummary & {
   player_id: number; start_tick: number | null; end_tick: number | null; replay_time_seconds: number | null;
   frames: Frame[]; events: CombatEvent[]; video: Clip | null; has_event_telemetry: boolean;
 };
+export type ActionState = {
+  kind: 'ability' | 'item'; slot: number; observed_tick: number; entity_class: string | null;
+  cooldown_seconds: number | null; charges: number | null; frozen_cooldown: boolean | null; indefinite_cooldown: boolean | null;
+};
 
 export function interpolate(points: SyncPoint[], value: number, from: keyof SyncPoint, to: keyof SyncPoint): number | null {
   if (!Number.isFinite(value)) return null;
@@ -35,6 +39,14 @@ export function interpolate(points: SyncPoint[], value: number, from: keyof Sync
     }
   }
   return null;
+}
+
+export function repeatBounds(clip: Clip, startTick: number, endTick: number, duration: number | null) {
+  if (duration == null || !Number.isFinite(duration)) return null;
+  const start = interpolate(clip.sync_points, Math.max(startTick, clip.start_tick), 'tick', 'video_seconds');
+  const end = interpolate(clip.sync_points, Math.min(endTick, clip.end_tick), 'tick', 'video_seconds');
+  if (start == null || end == null || start >= Math.min(end, duration)) return null;
+  return { start, end: Math.min(end, duration) };
 }
 
 export function clock(seconds: number | null | undefined, tenths = false): string {
@@ -54,6 +66,14 @@ export function displayName(name: string | null | undefined): string {
   if (!name) return '—';
   const slug = name.replace(/^npc_dota_(hero_)?|^item_/g, '');
   return aliases[slug] ?? slug.split('_').filter(Boolean).map(part => part[0].toUpperCase() + part.slice(1)).join(' ');
+}
+
+export function actionName(action: string | null, hero: string | null): string {
+  if (!action) return '—';
+  const name = action.replace(/^CDOTA_(?:Ability|Item)_/i, '').replace(/([a-z0-9])([A-Z])/g, '$1_$2');
+  const heroParts = hero?.replace(/^npc_dota_hero_/, '').split('_').filter(part => /^[a-z0-9]+$/i.test(part));
+  const prefix = heroParts?.length ? new RegExp(`^${heroParts.join('_?')}_`, 'i') : null;
+  return displayName(prefix ? name.replace(prefix, '') : name);
 }
 
 export function episodeName(kind: string): string {

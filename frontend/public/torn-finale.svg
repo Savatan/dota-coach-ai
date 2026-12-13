@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="500" viewBox="0 0 1200 500" preserveAspectRatio="none">
+  <filter id="fibres" x="-8%" y="-6%" width="116%" height="112%">
+    <feTurbulence type="fractalNoise" baseFrequency=".041 .088" numOctaves="3" seed="11" />
+    <feDisplacementMap in="SourceGraphic" scale="18" xChannelSelector="R" yChannelSelector="G" />
+  </filter>
+  <path fill="white" filter="url(#fibres)" d="M-24 112 31 107l45-8 22-12 37 2 46-19 49 2 30-18 29 1 43-21 45 4 43-15 61 5 41-15 61 6 36-16 78 9 44 14 67 5 28 15 43-2 17 10 54 11 19 15 34 1 49 12 23 14 83 11 32 13h40v419H-24z" />
+</svg>

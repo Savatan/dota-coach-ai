@@ -8,6 +8,7 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $venvPython = Join-Path $projectRoot '.venv/Scripts/python.exe'
 $frontend = Join-Path $projectRoot 'frontend'
+$previousGoCache = $env:GOCACHE
 
 Push-Location -LiteralPath $projectRoot
 try {
@@ -44,9 +45,13 @@ try {
     if (!(Test-Path -LiteralPath (Join-Path $frontend 'dist/index.html'))) {
         throw 'Frontend is not built. Run scripts/inspector.ps1 -Setup.'
     }
+    if (!$env:GOCACHE) {
+        $env:GOCACHE = Join-Path ([IO.Path]::GetTempPath()) 'dota-coach-ai-go-build'
+    }
     Write-Host "Replay Inspector  http://127.0.0.1:$Port/"
     & $venvPython -m uvicorn backend.main:app --host 127.0.0.1 --port $Port
     exit $LASTEXITCODE
 } finally {
+    $env:GOCACHE = $previousGoCache
     Pop-Location
 }
