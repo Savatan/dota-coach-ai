@@ -1,0 +1,9 @@
+replays/
+storage/
+node_modules/
+.venv/
+.env
+__pycache__/
+*.exe
+frontend/dist/
+.pytest_cache/

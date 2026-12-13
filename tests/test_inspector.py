@@ -1,0 +1,130 @@
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.main import create_app
+
+
+MATCH = "/api/matches/42"
+PLAYER = f"{MATCH}/players/0"
+DEATH = f"{PLAYER}/episodes/600-0"
+
+
+def write_json(path, value):
+    path.write_text(json.dumps(value), encoding="utf-8")
+
+
+def frame(tick, health):
+    return {
+        "tick": tick, "replay_time_seconds": tick / 30,
+        "heroes": [
+            {"player_id": 0, "entity_index": 8, "health": health, "max_health": 100, "mana": 0,
+             "level": 6, "position": {"x": 1, "y": 1}},
+            {"player_id": 1, "entity_index": 9, "position": {"x": 4, "y": 5}},
+        ],
+    }
+
+
+@pytest.fixture
+def storage(tmp_path):
+    (tmp_path / "videos").mkdir()
+    old = {"match_id": "42", "schema_version": 1, "game_build": 2, "players": []}
+    write_json(tmp_path / "earlier.json", old)
+    export = {
+        "match_id": "42", "schema_version": 2, "game_build": 7, "last_tick": 720,
+        "players": [{"player_id": 0, "name": "Player", "hero": "npc_dota_hero_lion", "team": 2, "steam_id64": "76561198000000421"},
+                    {"player_id": 1, "name": "Other", "hero": "npc_dota_hero_sniper", "team": 3}],
+        "target_player": {"player_id": 0}, "tick_interval_seconds": 1 / 30,
+        "hero_deaths": [
+            {"tick": 600, "time_seconds": -1.5, "victim_hero": "npc_dota_hero_lion", "victim_team": 2, "reincarnating": True},
+            {"tick": 700, "time_seconds": 1.8, "victim_hero": "npc_dota_hero_sniper", "victim_team": 3, "reincarnating": False},
+        ],
+        "hero_states": [frame(149, 100), frame(150, 100), frame(570, 25), frame(630, 80), frame(720, 80)],
+        "combat_events": [
+            {"kind": "damage", "tick": 149, "source": {"player_id": 1}, "target": {"player_id": 0}, "damage_amount": 10},
+            {"kind": "damage", "tick": 150, "source": {"player_id": 1}, "target": {"player_id": 0}, "damage_amount": 0},
+            {"kind": "ability_cast", "tick": 590, "source": {"player_id": 0}, "name": "lion_impale"},
+            {"kind": "damage", "tick": 600, "source": {"player_id": 1}, "target": {"player_id": 0}, "damage_amount": 25},
+            {"kind": "buyback", "tick": 720, "source": {"player_id": 0}},
+            {"kind": "damage", "tick": 721, "source": {"player_id": 0}, "target": {"player_id": 1}, "damage_amount": 50},
+        ],
+        "action_state_changes": [{"this_array": "must not reach the browser"}],
+        "situations": [{"at": {"frames": [{"tick": 600, "replay_time_seconds": 20, "target": frame(600, 0)["heroes"][0],
+                                           "others": [{"state": frame(600, 0)["heroes"][1]}]}]}}],
+    }
+    write_json(tmp_path / "inspector.json", export)
+    write_json(tmp_path / "unrelated.json", {"other": []})
+    return tmp_path
+
+
+@pytest.fixture
+def client(storage):
+    return TestClient(create_app(storage, serve_frontend=False))
+
+
+def test_catalog_players_and_compact_ep_window(client):
+    assert client.get("/api/matches").json() == [{"match_id": "42", "schema_version": 2, "game_build": 7, "last_tick": 720}]
+    assert client.get(MATCH).json()["preferred_player_id"] == 0
+    roster = client.get(f"{MATCH}/players").json()
+    assert [row["player_id"] for row in roster] == [0, 1]
+    assert "steam_id64" not in roster[0]
+    selected = client.get(f"{PLAYER}/episodes").json()
+    assert [(episode["tick"], episode["kind"]) for episode in selected] == [(600, "reincarnation")]
+    assert client.get(f"{MATCH}/players/1/episodes").json()[0]["kind"] == "death"
+    episode = client.get(DEATH).json()
+    assert (episode["start_tick"], episode["end_tick"], episode["game_time_seconds"], episode["replay_time_seconds"]) == (150, 720, -1.5, 20)
+    assert [event["tick"] for event in episode["events"]] == [150, 590, 600, 720]
+    assert episode["events"][0]["damage_amount"] == 0
+    assert [frame["tick"] for frame in episode["frames"]] == [150, 570, 600, 630, 720]
+    assert episode["frames"][2]["hero"]["health"] == 0 and episode["frames"][2]["others"][0]["distance"] == 5
+    assert episode["frames"][2]["others"][0]["relation"] == "enemy"
+    assert not {"combat_events", "hero_states", "action_state_changes"} & episode.keys()
+    assert episode["video"] is None
+
+
+def test_state_uses_previous_tick_and_declines_stale_values(client):
+    assert client.get(f"{PLAYER}/state", params={"tick": 599}).json()["frame"]["tick"] == 570
+    data = client.get(f"{PLAYER}/state", params={"tick": 600}).json()
+    assert data["requested_tick"] == 600
+    assert data["frame"]["hero"]["mana"] == 0
+    assert client.get(f"{PLAYER}/state?tick=300").json()["frame"] is None
+    assert client.get(f"{PLAYER}/state?tick=50").json()["frame"] is None
+    assert client.get(f"{PLAYER}/state?tick=-1").status_code == 422
+
+
+def test_unknown_entities_return_404(client):
+    for path in ("/api/matches/999", f"{MATCH}/players/8/episodes", f"{PLAYER}/episodes/missing", "/api/videos/missing"):
+        assert client.get(path).status_code == 404
+
+
+def manifest(file="clip.mp4", points=None, player=0):
+    return {"match_id": "42", "player_id": player, "file": file, "start_tick": 300, "end_tick": 690,
+            "start_game_time_seconds": -11.5, "duration_seconds": 22,
+            "sync_points": points if points is not None else [{"tick": 300, "video_seconds": 2}, {"tick": 600, "video_seconds": 16}, {"tick": 690, "video_seconds": 21}]}
+
+
+def test_video_metadata_and_http_range(client, storage):
+    videos = storage / "videos"
+    (videos / "clip.mp4").write_bytes(b"0123456789")
+    write_json(videos / "clip.json", manifest())
+    metadata = client.get(DEATH).json()["video"]
+    assert metadata["sync_points"][1] == {"tick": 600, "video_seconds": 16.0}
+    assert metadata["start_game_time_seconds"] == -11.5 and metadata["match_id"] == "42"
+    response = client.get(metadata["url"], headers={"Range": "bytes=2-5"})
+    assert response.status_code == 206 and response.content == b"2345"
+    assert response.headers["content-range"] == "bytes 2-5/10"
+    assert client.head(metadata["url"]).headers["accept-ranges"] == "bytes"
+    assert client.get(metadata["url"], headers={"Range": "bytes=30-40"}).status_code == 416
+    assert client.get(f"{MATCH}/players/1/episodes/700-1").json()["video"] is None
+
+
+def test_bad_calibration_and_path_are_never_served(client, storage):
+    videos = storage / "videos"
+    (storage / "outside.mp4").write_bytes(b"outside")
+    (videos / "clip.mp4").write_bytes(b"inside")
+    write_json(videos / "escape.json", manifest(file="../outside.mp4"))
+    write_json(videos / "bad.json", manifest(points=[{"tick": 300, "video_seconds": 9}, {"tick": 690, "video_seconds": 2}]))
+    assert client.get(DEATH).json()["video"] is None
+    assert client.get("/api/videos/escape").status_code == 404
+    assert client.get("/api/videos/bad").status_code == 404

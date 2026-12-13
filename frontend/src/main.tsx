@@ -1,0 +1,217 @@
+import { StrictMode, useEffect, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  clock, displayName, episodeName, interpolate, numbers,
+  type CombatEvent, type Episode, type EpisodeSummary, type Frame, type Match, type MatchDetail, type Player,
+} from './replay';
+import './styles.css';
+
+function useApi<T>(url: string | null, refresh = 0): { data?: T; error?: string; loading: boolean } {
+  const [result, setResult] = useState<{ url: string; refresh: number; data?: T; error?: string }>();
+  useEffect(() => {
+    if (!url) return;
+    const controller = new AbortController();
+    fetch(url, { signal: controller.signal }).then(async response => {
+      const body = await response.json();
+      if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'Не удалось прочитать данные.');
+      return body as T;
+    }).then(data => {
+      if (!controller.signal.aborted) setResult({ url, refresh, data });
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) {
+        setResult({ url, refresh, error: error instanceof Error && error.message !== 'Failed to fetch' ? error.message : 'Backend недоступен. Проверьте запуск приложения.' });
+      }
+    });
+    return () => controller.abort();
+  }, [url, refresh]);
+  return result?.url === url && result.refresh === refresh ? { ...result, loading: false } : { loading: Boolean(url) };
+}
+
+const roles = ['Керри', 'Мид', 'Оффлейн', 'Поддержка', 'Полная поддержка'];
+
+function App() {
+  const [selectedMatch, setMatch] = useState('');
+  const [playerChoice, setPlayer] = useState<{ match: string; id: number }>();
+  const [selection, setSelection] = useState<{ scope: string; id: string }>();
+  const [roleChoice, setRole] = useState<Record<string, string>>({});
+  const [retry, setRetry] = useState(0);
+  const matches = useApi<Match[]>('/api/matches', retry);
+  const matchId = selectedMatch || matches.data?.[0]?.match_id || '';
+  const matchPath = matchId ? `/api/matches/${matchId}` : null;
+  const match = useApi<MatchDetail>(matchPath, retry);
+  const players = useApi<Player[]>(matchPath && `${matchPath}/players`, retry);
+  const playerId = playerChoice && playerChoice.match === matchId ? playerChoice.id
+    : match.data?.preferred_player_id ?? players.data?.[0]?.player_id;
+  const player = players.data?.find(candidate => candidate.player_id === playerId);
+  const scope = player && `${matchId}/${player.player_id}`;
+  const playerPath = player && `${matchPath}/players/${player.player_id}`;
+  const episodes = useApi<EpisodeSummary[]>(playerPath ? `${playerPath}/episodes` : null, retry);
+  const selectedEpisode = selection?.scope === scope && episodes.data?.find(entry => entry.id === selection?.id)
+    || episodes.data?.[0];
+  const detail = useApi<Episode>(selectedEpisode && playerPath ? `${playerPath}/episodes/${selectedEpisode.id}` : null, retry);
+  const role = scope ? roleChoice[scope] ?? '' : '';
+  const error = matches.error ?? match.error ?? players.error ?? episodes.error ?? detail.error;
+
+  return <>
+    <header className="topbar" id="top">
+      <div className="shell topbar-inner">
+        <a className="brand" href="#top" aria-label="DotaCoach AI, наверх"><i className="brand-mark" aria-hidden="true" /> <span>DOTA<span>COACH</span> <small>AI</small></span></a>
+        <nav aria-label="Навигация"><a href="#inspector" aria-current="page">Инспектор</a><a href="#telemetry">Телеметрия</a><a href="#video-setup">Подключение видео</a></nav>
+        <span className="workspace"><i /> ЛОКАЛЬНЫЙ РЕЖИМ</span>
+      </div>
+    </header>
+    <main className="shell">
+      <section className="hero" aria-labelledby="page-title">
+        <div className="hero-copy">
+          <div className="eyebrow"><i /> DOTA 2 / РАЗБОР МАТЧЕЙ</div>
+          <h1 id="page-title">REPLAY<br /><em>INSPECTOR</em></h1>
+          <p>Оригинальный реплей и телеметрия матча. Возвращайтесь к ключевым эпизодам и разбирайте их по тикам.</p>
+          <a className="gold-button" href="#inspector">К эпизодам <span aria-hidden="true">↘</span></a>
+        </div>
+        <div className="hero-match"><span>ОТКРЫТЫЙ МАТЧ</span><strong>{matchId ? `#${matchId}` : '—'}</strong></div>
+      </section>
+
+      <section className="inspector" id="inspector" aria-labelledby="inspector-title">
+        <div className="section-heading"><div><div className="eyebrow"><i /> АНАЛИЗ РЕПЛЕЯ</div><h2 id="inspector-title">Матч и эпизоды</h2></div><span className="secondary">{matches.data ? `${matches.data.length} в архиве` : ''}</span></div>
+        <div className="filters">
+          <label><span>Матч</span><select value={matchId} onChange={event => { setMatch(event.target.value); setSelection(undefined); }} disabled={!matches.data?.length}>
+            {!matches.data?.length && <option value="">{matches.loading ? 'Загрузка…' : 'Нет выгрузок'}</option>}
+            {matches.data?.map(item => <option key={item.match_id} value={item.match_id}>#{item.match_id}{item.game_build ? ` · билд ${item.game_build}` : ''}</option>)}
+          </select></label>
+          <label><span>Игрок</span><select value={player?.player_id ?? ''} disabled={!players.data?.length} onChange={event => { setPlayer({ match: matchId, id: Number(event.target.value) }); setSelection(undefined); }}>
+            {!players.data?.length && <option value="">{players.loading ? 'Загрузка…' : 'Нет игроков'}</option>}
+            {players.data?.map(item => <option key={item.player_id} value={item.player_id}>{displayName(item.hero)}{item.name ? ` · ${item.name}` : ` · #${item.player_id}`}</option>)}
+          </select></label>
+          <label><span>Позиция</span><select value={role} disabled={!scope} onChange={event => scope && setRole({ ...roleChoice, [scope]: event.target.value })}>
+            <option value="">Не указана</option>{roles.map((name, index) => <option key={name} value={index + 1}>{index + 1} · {name}</option>)}
+          </select></label>
+        </div>
+        {error && <div className="notice" role="alert">{error} <button type="button" onClick={() => { setMatch(''); setPlayer(undefined); setSelection(undefined); setRetry(retry + 1); }}>Повторить</button></div>}
+        {!error && matches.data?.length === 0 && <p className="notice">В папке storage пока нет обработанных матчей.</p>}
+        <div className="workspace-grid">
+          <aside className="episode-list" aria-label="Эпизоды игрока">
+            <div className="panel-heading"><h3>Эпизоды</h3><span>{episodes.data?.length ?? '—'}</span></div>
+            <div className="episode-scroll">
+              {episodes.data?.map((episode, index) => <button key={episode.id} type="button" className={`episode-row ${episode.kind === 'reincarnation' ? 'revival' : ''}`} aria-pressed={episode.id === selectedEpisode?.id} onClick={() => scope && setSelection({ scope, id: episode.id })}>
+                <span className="event-symbol" aria-hidden="true">{episode.kind === 'reincarnation' ? '↻' : '✦'}</span>
+                <span className="episode-label"><strong>{episodeName(episode.kind)}</strong><small>{episode.attacker_unit ? displayName(episode.attacker_unit) : `Тик ${numbers.format(episode.tick)}`}</small></span>
+                <span className="episode-clock" aria-label={`Игровое время ${clock(episode.game_time_seconds)}`}><strong>{clock(episode.game_time_seconds)}</strong><small>{String(index + 1).padStart(2, '0')}</small></span>
+              </button>)}
+              {episodes.loading && <p className="helper">Загрузка эпизодов…</p>}
+              {episodes.data?.length === 0 && <p className="helper">Для этого игрока нет подтверждённых эпизодов в выгрузке.</p>}
+              {!player && !episodes.loading && <p className="helper">Выберите матч и игрока.</p>}
+            </div>
+          </aside>
+          {detail.data && player ? <EpisodeView key={`${scope}/${detail.data.id}`} episode={detail.data} player={player} playerPath={playerPath!} tickInterval={match.data?.tick_interval_seconds} />
+            : <section className="video-panel empty-detail"><div className="panel-heading"><h3>Оригинальное видео</h3></div><div className="video-placeholder"><div className="film-mark" aria-hidden="true">▷</div><strong>{detail.loading ? 'Загрузка эпизода…' : 'Выберите эпизод'}</strong></div></section>}
+        </div>
+      </section>
+      <details className="setup" id="video-setup"><summary>Как подключить оригинальное видео</summary><p>Запишите нужный фрагмент из оригинального реплея в клиенте Dota 2. Поместите MP4 или WebM и JSON с точками синхронизации в <code>storage/videos</code>. Укажите ID матча, ID игрока и соответствия между тиками реплея и секундами видео. После этого снова откройте эпизод. Полный пример есть в README проекта.</p></details>
+    </main>
+    <footer className="shell footer"><span>DOTA<span className="accent">COACH</span> AI</span><a href="#top">К началу ↑</a></footer>
+  </>;
+}
+
+function EpisodeView({ episode, player, playerPath, tickInterval }: { episode: Episode; player: Player; playerPath: string; tickInterval?: number | null }) {
+  const [tick, setTick] = useState(episode.tick);
+  const [videoSeconds, setVideoSeconds] = useState<number | null>(null);
+  const [videoError, setVideoError] = useState(false);
+  const element = useRef<HTMLVideoElement>(null);
+  const start = episode.start_tick ?? episode.tick;
+  const end = episode.end_tick ?? episode.tick;
+  const targetFrame = episode.frames.findLast(frame => frame.tick <= tick);
+  const outside = tick < start || tick > end;
+  const frameRequest = useApi<{ frame: Frame | null }>(outside ? `${playerPath}/state?tick=${tick}` : null);
+  const frame = outside ? frameRequest.data?.frame ?? null : targetFrame && (targetFrame.tick === tick || (tickInterval != null && (tick - targetFrame.tick) * tickInterval <= 2)) ? targetFrame : null;
+
+  function seek(targetTick: number) {
+    setTick(targetTick);
+    const seconds = episode.video && interpolate(episode.video.sync_points, targetTick, 'tick', 'video_seconds');
+    if (seconds != null && element.current && element.current.readyState >= 1 && seconds <= element.current.duration) {
+      element.current.currentTime = seconds;
+      setVideoSeconds(seconds);
+    }
+  }
+
+  function videoChanged() {
+    if (!element.current || !episode.video) return;
+    const seconds = element.current.currentTime;
+    setVideoSeconds(seconds);
+    const mapped = interpolate(episode.video.sync_points, seconds, 'video_seconds', 'tick');
+    if (mapped != null) setTick(previous => {
+      const next = Math.floor(mapped + 0.0001);
+      return Math.abs(next - previous) >= 3 || previous === episode.tick ? next : previous;
+    });
+  }
+
+  return <div className="episode-detail">
+    <section className="video-panel" aria-labelledby="video-title">
+      <div className="panel-heading"><h3 id="video-title">Оригинальное видео</h3><span className={`status-pill ${episode.video && !videoError ? 'available' : ''}`}><i />{episode.video && !videoError ? 'Видео подключено' : 'Нет видео'}</span></div>
+      {episode.video && !videoError ? <video ref={element} src={episode.video.url} preload="metadata" controls playsInline onLoadedMetadata={() => seek(episode.tick)} onTimeUpdate={videoChanged} onSeeked={videoChanged} onError={() => setVideoError(true)} />
+        : <div className="video-placeholder"><div className="film-mark" aria-hidden="true">▷</div><strong>{videoError ? 'Видео не удалось воспроизвести' : 'Видео не привязано'}</strong><p>{videoError ? 'Проверьте файл и его кодек.' : 'Эпизод доступен по данным реплея.'}</p><a href="#video-setup" onClick={() => document.querySelector<HTMLDetailsElement>('#video-setup')?.setAttribute('open', '')}>Как подключить видео ↗</a></div>}
+      <div className="timeline">
+        <div className="clock-line"><div><span>Игровое время события</span><strong>{clock(episode.game_time_seconds, true)}</strong></div><div><span>Время реплея</span><strong>{clock(frame?.replay_time_seconds ?? (tick === episode.tick ? episode.replay_time_seconds : null), true)}</strong></div><div><span>Время видео</span><strong>{clock(videoSeconds, true)}</strong></div></div>
+        <label className="scrubber"><span>Тик <b>{numbers.format(tick)}</b></span><input aria-label="Тик реплея" type="range" min={start} max={end} value={Math.min(end, Math.max(start, tick))} disabled={start === end} onChange={event => seek(Number(event.target.value))} /><button type="button" className="jump-button" onClick={() => seek(episode.tick)}>К событию</button></label>
+        {videoSeconds != null && episode.video && interpolate(episode.video.sync_points, videoSeconds, 'video_seconds', 'tick') == null && <p className="helper">Текущая позиция видео за пределами отмеченных точек синхронизации.</p>}
+        {episode.kind === 'death_reincarnation_unknown' && <p className="helper">В этой записи тип воскрешения не подтверждён.</p>}
+      </div>
+    </section>
+    <section className="telemetry" id="telemetry">
+      <div className="section-heading compact"><div><div className="eyebrow"><i /> ТЕЛЕМЕТРИЯ</div><h2>{displayName(player.hero)}</h2></div><span className="secondary">{frame ? `Снимок · тик ${numbers.format(frame.tick)}` : 'Снимок недоступен'}</span></div>
+      <div className="stat-grid">
+        <Stat label="Здоровье" className="health" value={frame?.hero?.health} max={frame?.hero?.max_health} />
+        <Stat label="Мана" className="mana" value={frame?.hero?.mana} />
+        <Stat label="Уровень" className="level" value={frame?.hero?.level} />
+      </div>
+      {!frame?.hero && <p className="helper">На выбранном тике состояние героя не записано.</p>}
+      <div className="detail-grid"><CombatLog episode={episode} /><Distances frame={frame} /></div>
+    </section>
+  </div>;
+}
+
+function Stat({ label, value, max, className }: { label: string; value?: number | null; max?: number | null; className: string }) {
+  const percent = value != null && max != null && max > 0 ? Math.max(0, Math.min(100, 100 * value / max)) : null;
+  return <div className={`stat ${className}`}><span>{label}</span><strong>{value == null ? '—' : numbers.format(value)}{max != null && <small> / {numbers.format(max)}</small>}</strong>{percent != null && <div className="stat-track"><i style={{ width: `${percent}%` }} /></div>}</div>;
+}
+
+const eventLabels: Record<string, string> = { damage: 'Урон', ability_cast: 'Способность', ability_trigger: 'Срабатывание', item_use: 'Предмет', item_purchase: 'Покупка', buyback: 'Выкуп' };
+function CombatLog({ episode }: { episode: Episode }) {
+  const [category, setCategory] = useState('damage');
+  const [direction, setDirection] = useState('all');
+  const [limit, setLimit] = useState(12);
+  const directionOf = (event: CombatEvent) => event.source?.player_id === episode.player_id && event.target?.player_id === episode.player_id
+    ? 'self' : event.source?.player_id === episode.player_id ? 'out' : 'in';
+  const relevant = episode.events.filter(event => category === 'damage' ? event.kind === 'damage' : category === 'ability' ? event.kind.startsWith('ability_') : event.kind.startsWith('item_') || event.kind === 'buyback');
+  const filtered = category !== 'damage' || direction === 'all' ? relevant : relevant.filter(event => directionOf(event) === direction || directionOf(event) === 'self');
+  function sum(selectedDirection: string) {
+    const amounts = episode.events.filter(event => event.kind === 'damage' && (directionOf(event) === selectedDirection || directionOf(event) === 'self') && event.damage_amount != null);
+    return amounts.length ? numbers.format(amounts.reduce((total, event) => total + (event.damage_amount ?? 0), 0)) : '—';
+  }
+  return <section className="detail-panel">
+    <div className="panel-heading"><h3>Боевые события</h3></div>
+    <div className="tab-bar" aria-label="Тип боевого события">{[['damage', 'Урон'], ['ability', 'Способности'], ['items', 'Предметы']].map(([value, name]) => <button type="button" key={value} aria-pressed={category === value} onClick={() => { setCategory(value); setLimit(12); }}>{name}</button>)}</div>
+    {category === 'damage' && <div className="damage-filter" aria-label="Направление урона">
+      <button type="button" aria-pressed={direction === 'all'} onClick={() => { setDirection('all'); setLimit(12); }}>Весь</button>
+      <button type="button" aria-pressed={direction === 'in'} onClick={() => { setDirection('in'); setLimit(12); }}>Получено {sum('in')}</button>
+      <button type="button" aria-pressed={direction === 'out'} onClick={() => { setDirection('out'); setLimit(12); }}>Нанесено {sum('out')}</button>
+    </div>}
+    {!episode.has_event_telemetry ? <p className="helper">В выгрузке нет боевых событий, связанных с этим игроком.</p> : filtered.length === 0 ? <p className="helper">В этом окне события выбранного типа не записаны.</p> :
+      <div className="combat-list">{filtered.slice(0, limit).map((event, index) => <div className="combat-row" key={`${event.tick}-${index}`}>
+        <time title={`Тик ${event.tick}`}>{clock(event.time_seconds, true)}</time><div><strong>{event.name ? displayName(event.name) : eventLabels[event.kind]}</strong><small>{displayName(event.source?.unit ?? event.damage_source)} → {displayName(event.target?.unit)}</small></div>
+        {event.damage_amount != null && <b className={directionOf(event) === 'out' ? 'outgoing' : 'incoming'}>{numbers.format(event.damage_amount)}</b>}
+      </div>)}{filtered.length > limit && <button className="more" type="button" onClick={() => setLimit(limit + 12)}>Показать ещё</button>}</div>}
+  </section>;
+}
+
+function Distances({ frame }: { frame: Frame | null }) {
+  return <section className="detail-panel distances"><div className="panel-heading"><h3>Расстояния</h3><span>ед. карты</span></div>
+    {!frame?.others.length ? <p className="helper">Данные о ближайших героях недоступны.</p> : (['ally', 'enemy'] as const).map(relation => {
+      const heroes = frame.others.filter(other => other.relation === relation).sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
+      return <div className="distance-group" key={relation}><h4 className={relation}>{relation === 'ally' ? 'Союзники' : 'Противники'}</h4>
+        {heroes.length ? heroes.map(other => <div key={other.player_id}><span>{displayName(other.hero)}</span><strong>{other.distance == null ? '—' : numbers.format(other.distance)}</strong></div>) : <p className="helper">Нет данных.</p>}
+      </div>;
+    })}
+  </section>;
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
