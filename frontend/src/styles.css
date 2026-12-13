@@ -85,15 +85,12 @@ h1, h2, h3, h4, p { margin: 0; }
   .header-tools { gap: 7px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  @view-transition { navigation: auto; }
-  ::view-transition { pointer-events: none; }
-  ::view-transition-old(root) { animation: route-out .17s ease-out both; }
-  ::view-transition-new(root) { animation: route-in .26s ease-out both; }
-  :root[data-effects=high]::view-transition-new(root) { animation-name: route-ink; }
+  :root:not([data-effects=low]) .inspector-intro,
+  :root:not([data-effects=low]) .upload-layout { animation: route-in .22s ease-out backwards; }
+  :root[data-effects=high] .upload-page::before { animation: route-ink .32s ease-out backwards; }
 }
-@keyframes route-out { to { opacity: 0; } }
 @keyframes route-in { from { opacity: .63; transform: translateY(5px); } }
-@keyframes route-ink { from { opacity: .76; clip-path: polygon(0 0,100% 0,100% 38%,72% 45%,44% 34%,0 42%); } to { clip-path: polygon(0 0,100% 0,100% 100%,72% 100%,44% 100%,0 100%); } }
+@keyframes route-ink { from { opacity: .54; transform: translateY(8px) scale(1.015); } }
 @media (prefers-reduced-motion: reduce) {
   :root { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
