@@ -1,7 +1,11 @@
 .inspector-shell { padding-top: 31px; }
-.inspector-intro { display: flex; justify-content: space-between; align-items: end; gap: 14px; padding: 0 0 16px; border-bottom: 1px solid var(--line); }
+.inspector-intro { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) max-content max-content; gap: 14px 22px; padding: 6px 0 17px; border-bottom: 1px solid #493234; }
 .inspector-intro h1 { margin-top: 5px; font: 400 clamp(29px, 4vw, 54px)/1.07 var(--editorial); letter-spacing: -.03em; }
 .inspector-intro .jump-button { display: inline-block; padding: 8px 11px; }
+.inspector-intro > .jump-button { grid-column: -2 / -1; }
+.inspector-hero { min-width: 0; margin: 0; position: relative; font: 400 14px var(--editorial); }
+.inspector-hero .steam-portrait { width: 120px; height: 65px; }
+.inspector-hero figcaption { position: absolute; bottom: 1px; inset-inline: 1px; padding: 8px 6px 4px; background: linear-gradient(transparent,#101214e4); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .inspector { margin-top: 22px; scroll-margin-top: 18px; }
 .section-heading { display: flex; justify-content: space-between; align-items: end; gap: 8px 18px; margin-bottom: 13px; }
 .section-heading h2 { font: 400 clamp(22px, 3vw, 30px)/1.12 var(--serif); letter-spacing: -.025em; color: var(--text); }
@@ -12,8 +16,11 @@
 .filters label span { color: #c2bbb2; text-transform: uppercase; letter-spacing: .14em; font-size: 9px; font-weight: 750; }
 .filters select { width: 100%; min-width: 0; padding: 8px 10px; border-radius: 0; border: 1px solid #524a48; background: #151518; color: var(--text); font-size: 13px; text-overflow: ellipsis; cursor: pointer; }
 .filters select:not(:disabled):hover { border-color: #9f746b; }
+.filters .player-control select:not(:disabled) { border-color: #975750; background: #272023; }
+.filters label:focus-within span { color: #e6b692; }
 .filters select:disabled { opacity: .7; cursor: default; }
 .workspace-grid { margin-top: 15px; display: grid; grid-template-columns: minmax(0, 2.45fr) minmax(235px, 1fr); align-items: start; gap: 15px; }
+.combat-row .combat-description, .action-description { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .episode-detail { display: contents; }
 .episode-list { grid-area: 1 / 2; align-self: stretch; min-width: 0; }
 .video-panel { grid-area: 1 / 1; min-width: 0; }
@@ -130,11 +137,19 @@
 .setup code { color: #ecc1b5; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-effects=low]) .episode-content-reveal { animation: inspector-reveal .18s ease-out both; }
+  :root:not([data-effects=low]) .inspector-hero img { animation: portrait-in .24s ease-out backwards; }
+  :root:not([data-effects=low]) :is(.health,.mana) > strong { animation: stat-refresh .18s ease-out; }
 }
 @keyframes inspector-reveal { from { opacity: .73; transform: translateY(3px); } }
+@keyframes portrait-in { from { opacity: .38; transform: scale(1.035); } }
+@keyframes stat-refresh { from { opacity: .64; } }
 @media (max-width: 680px) {
   .inspector-shell { padding-top: 20px; }
   .inspector-intro { padding-bottom: 11px; }
+  .inspector-intro { grid-template-columns: minmax(0, 1fr) max-content; gap: 9px; }
+  .inspector-intro > .jump-button { grid-column: 1 / -1; justify-self: start; }
+  .inspector-hero .steam-portrait { width: 78px; height: 46px; }
+  .inspector-hero figcaption { padding-inline: 3px; font-size: 10px; }
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; padding: 10px; }
   .filters label:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
   .workspace-grid { grid-template-columns: minmax(0, 1fr); }

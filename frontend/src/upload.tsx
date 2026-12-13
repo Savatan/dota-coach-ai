@@ -2,6 +2,7 @@ import { StrictMode, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { apiJson } from './api';
 import { SiteFooter, SiteHeader } from './site';
+import { navigateTo } from './navigation';
 import './styles.css';
 import './upload.css';
 
@@ -39,7 +40,7 @@ function UploadReplay() {
         method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file,
       });
       if (typeof match_id !== 'string' || !/^\d+$/.test(match_id)) throw new Error('В ответе сервера отсутствует ID матча.');
-      location.assign(`/inspector?match=${encodeURIComponent(match_id)}#inspector`);
+      navigateTo(`/inspector?match=${encodeURIComponent(match_id)}#inspector`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Не удалось обработать запись.');
       setPending(false);
@@ -50,6 +51,10 @@ function UploadReplay() {
   return <>
     <SiteHeader page="upload" />
     <main className="upload-page">
+      <picture className="upload-visual" aria-hidden="true">
+        <source media="(max-width: 680px)" srcSet="/art/rubick-mobile.avif" />
+        <img src="/art/rubick.avif" width="600" height="400" alt="" decoding="async" />
+      </picture>
       <div className="shell upload-layout">
         <p className="eyebrow"><i /> ОРИГИНАЛЬНЫЙ РЕПЛЕЙ</p>
         <h1>Загрузить демку</h1>
@@ -62,7 +67,7 @@ function UploadReplay() {
             onDrop={event => { event.preventDefault(); choose(event.dataTransfer.files[0]); }}>
             <svg width="31" height="31" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M5 19v7h22v-7M16 21V5m-6 6 6-6 6 6"/></svg>
             <strong>{file ? file.name : 'Перетащи файл сюда'}</strong>
-            <span>{file ? `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(file.size / 1024 ** 2)} МиБ` : 'Формат .dem · до 512 МиБ'}</span>
+            <span>{file ? `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(file.size / 1024 ** 2)} МиБ` : 'Файл .dem · до 512 МиБ'}</span>
             <input ref={input} type="file" accept=".dem" hidden disabled={pending} onChange={event => { choose(event.target.files?.[0]); event.target.value = ''; }} />
             <button type="button" className="text-action" disabled={pending} onClick={() => input.current?.click()}>{file ? 'Выбрать другой файл' : 'Выбрать файл'}</button>
           </div>

@@ -8,6 +8,7 @@ import './styles.css';
 import './inspector.css';
 import { roles, SiteFooter, SiteHeader } from './site';
 import { apiJson, apiUrl } from './api';
+import { eventArt, heroArt, slotArt, SteamArt } from './steam-art';
 function useApi<T>(url: string | null, refresh = 0): { data?: T; error?: string; loading: boolean } {
   const [result, setResult] = useState<{ url: string; refresh: number; data?: T; error?: string }>();
   useEffect(() => {
@@ -76,7 +77,11 @@ function ReplayInspector() {
   return <>
     <SiteHeader page="inspector" />
     <main className="shell inspector-shell">
-      <header className="inspector-intro"><div><div className="eyebrow"><i /> DOTA 2</div><h1>Replay Inspector</h1></div><a href="/upload" className="jump-button">Загрузить демку ↗</a></header>
+      <header className="inspector-intro">
+        <div><div className="eyebrow"><i /> DOTA 2</div><h1>Replay Inspector</h1></div>
+        {player?.hero && <figure className="inspector-hero" key={`${matchId}/${player.player_id}`}><SteamArt group="heroes" name={heroArt(player.hero)} /><figcaption>{displayName(player.hero)}</figcaption></figure>}
+        <a href="/upload" className="jump-button">Загрузить демку ↗</a>
+      </header>
       <section className="inspector" id="inspector" aria-labelledby="inspector-title">
         <div className="section-heading"><h2 id="inspector-title">Матч и эпизоды</h2><span className="secondary">{match.data?.last_tick && match.data.tick_interval_seconds ? `Длина реплея · ${clock(match.data.last_tick * match.data.tick_interval_seconds)}` : ''}</span></div>
         <div className="filters">
@@ -84,7 +89,7 @@ function ReplayInspector() {
             {!matches.data?.length && <option value="">{matches.loading ? 'Загрузка…' : 'Нет выгрузок'}</option>}
             {matches.data?.map(item => <option key={item.match_id} value={item.match_id}>#{item.match_id}{item.game_build ? ` · билд ${item.game_build}` : ''}</option>)}
           </select></label>
-          <label><span>Игрок</span><select value={player?.player_id ?? ''} disabled={!selectablePlayers?.length} onChange={event => { setPlayer({ match: matchId, id: Number(event.target.value) }); setSelection(undefined); }}>
+          <label className="player-control"><span>Игрок</span><select value={player?.player_id ?? ''} disabled={!selectablePlayers?.length} onChange={event => { setPlayer({ match: matchId, id: Number(event.target.value) }); setSelection(undefined); }}>
             {!selectablePlayers?.length && <option value="">{players.loading ? 'Загрузка…' : players.data?.length ? 'ID игроков неизвестны' : 'Нет игроков'}</option>}
             {playerTeams.map(([team, label]) => {
               const teamPlayers = players.data?.filter(item => team === 0 ? item.team !== 2 && item.team !== 3 : item.team === team);
@@ -253,7 +258,7 @@ function ActionReadout({ playerPath, frame, hero }: { playerPath: string; frame:
     {open && (actions.loading ? <p className="helper">Загрузка состояний…</p> : actions.error ? <p className="helper" role="alert">{actions.error}</p> : !visible?.length ? <p className="helper">На выбранном тике состояния этого типа недоступны.</p> : <div className="action-rows">
       <p className="helper">Значения из снимков реплея. При наведении показан тик последнего изменения.</p>
       {visible.map(action => <div className="action-row" key={`${action.kind}-${action.slot}`} title={`Тик изменения ${numbers.format(action.observed_tick)}`}>
-        <div><strong>{actionName(action.entity_class, hero)}</strong>{action.charges != null && <small>Зарядов: {numbers.format(action.charges)}</small>}</div>
+        <div className="action-description"><SteamArt group={kind === 'item' ? 'items' : 'abilities'} name={slotArt(kind, action.entity_class)} /><div><strong>{actionName(action.entity_class, hero)}</strong>{action.charges != null && <small>Зарядов: {numbers.format(action.charges)}</small>}</div></div>
         <b>{action.indefinite_cooldown ? 'Без срока' : action.cooldown_seconds == null ? '—' : `${decimals.format(action.cooldown_seconds)} с`}{action.frozen_cooldown && <small>Заморожена</small>}</b>
       </div>)}
     </div>)}
@@ -262,7 +267,7 @@ function ActionReadout({ playerPath, frame, hero }: { playerPath: string; frame:
 
 function Stat({ label, value, max, className }: { label: string; value?: number | null; max?: number | null; className: string }) {
   const percent = value != null && max != null && max > 0 ? Math.max(0, Math.min(100, 100 * value / max)) : null;
-  return <div className={`stat ${className}`}><span>{label}</span><strong>{value == null ? '—' : numbers.format(value)}{max != null && <small> / {numbers.format(max)}</small>}</strong>{percent != null && <div className="stat-track"><i style={{ width: `${percent}%` }} /></div>}</div>;
+  return <div className={`stat ${className}`}><span>{label}</span><strong key={value}>{value == null ? '—' : numbers.format(value)}{max != null && <small> / {numbers.format(max)}</small>}</strong>{percent != null && <div className="stat-track"><i style={{ width: `${percent}%` }} /></div>}</div>;
 }
 
 const eventLabels: Record<string, string> = { damage: 'Урон', ability_cast: 'Способность', ability_trigger: 'Срабатывание', item_use: 'Предмет', item_purchase: 'Покупка', buyback: 'Выкуп' };
@@ -287,10 +292,12 @@ const CombatLog = memo(function CombatLog({ episode }: { episode: Episode }) {
       <button type="button" aria-pressed={direction === 'out'} onClick={() => { setDirection('out'); setLimit(12); }}>Нанесено {sum('out')}</button>
     </div>}
     {!episode.has_event_telemetry ? <p className="helper">В выгрузке нет боевых событий, связанных с этим игроком.</p> : filtered.length === 0 ? <p className="helper">В этом окне события выбранного типа не записаны.</p> :
-      <div className="combat-list">{filtered.slice(0, limit).map((event, index) => <div className="combat-row" key={`${event.tick}-${index}`}>
-        <time title={`Тик ${event.tick}`}>{clock(event.time_seconds, true)}</time><div><strong>{event.name ? displayName(event.name) : eventLabels[event.kind]}</strong><small>{displayName(event.source?.unit ?? event.damage_source)} → {displayName(event.target?.unit)}</small></div>
+      <div className="combat-list">{filtered.slice(0, limit).map((event, index) => {
+        const art = eventArt(event.kind, event.name);
+        return <div className="combat-row" key={`${event.tick}-${index}`}>
+        <time title={`Тик ${event.tick}`}>{clock(event.time_seconds, true)}</time><div className="combat-description">{art && <SteamArt {...art} />}<div><strong>{event.name ? displayName(event.name) : eventLabels[event.kind]}</strong><small>{displayName(event.source?.unit ?? event.damage_source)} → {displayName(event.target?.unit)}</small></div></div>
         {event.damage_amount != null && <b className={directionOf(event) === 'out' ? 'outgoing' : 'incoming'}>{numbers.format(event.damage_amount)}</b>}
-      </div>)}{filtered.length > limit && <button className="more" type="button" onClick={() => setLimit(limit + 12)}>Показать ещё</button>}</div>}
+      </div>})}{filtered.length > limit && <button className="more" type="button" onClick={() => setLimit(limit + 12)}>Показать ещё</button>}</div>}
   </section>;
 });
 

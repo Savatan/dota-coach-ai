@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import { listenForNavigation } from './navigation';
 import '@fontsource/playfair-display/cyrillic-400.css';
 import '@fontsource/playfair-display/latin-400.css';
 
@@ -43,6 +44,7 @@ export function useEffectsQuality() {
 
 export function SiteHeader({ page }: { page: 'landing' | 'inspector' | 'upload' }) {
   const effects = useEffectsQuality();
+  useEffect(listenForNavigation, []);
   useEffect(() => {
     const fragment = location.hash.slice(1);
     if (!fragment || scrollY) return;

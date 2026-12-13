@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useRef, useState, type ImgHTMLAttributes } from 
 import { createRoot } from 'react-dom/client';
 import { animateLanding } from './landing-motion';
 import { SiteFooter, SiteHeader, useEffectsQuality } from './site';
+import { SteamArt } from './steam-art';
 import './styles.css';
 import './landing.css';
 
@@ -13,7 +14,7 @@ const positions = [
   ['Hard Support', 'Защита керри, позиционирование и расход ресурсов.'],
 ];
 
-function DeferredArt({ src, ...props }: ImgHTMLAttributes<HTMLImageElement>) {
+function DeferredArt({ src, mobileSrc, ...props }: ImgHTMLAttributes<HTMLImageElement> & { mobileSrc?: string }) {
   const image = useRef<HTMLImageElement>(null);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -27,7 +28,8 @@ function DeferredArt({ src, ...props }: ImgHTMLAttributes<HTMLImageElement>) {
     observer.observe(image.current);
     return () => observer.disconnect();
   }, []);
-  return <img {...props} ref={image} src={loaded ? src : undefined} decoding="async" />;
+  const art = <img {...props} ref={image} src={loaded ? src : undefined} decoding="async" />;
+  return mobileSrc ? <picture>{loaded && <source media="(max-width: 680px)" srcSet={mobileSrc} />}{art}</picture> : art;
 }
 
 function Landing() {
@@ -42,22 +44,22 @@ function Landing() {
       <section className="landing-hero" aria-labelledby="page-title">
         <div className="hero-art" aria-hidden="true">
           <div className="hero-background" />
-          <div className="hero-far-smoke" />
           <div className="hero-figure-layer"><picture>
-            <source type="image/avif" media="(max-width: 680px)" srcSet="/art/warlord-mobile.avif" />
-            <source type="image/avif" srcSet="/art/warlord.avif" />
-            <source media="(max-width: 680px)" srcSet="/warlord-mobile.webp" />
-            <img className="hero-figure" src="/warlord.webp" alt="" width="1100" height="1100" fetchPriority="high" />
+            <source type="image/avif" media="(max-width: 680px)" srcSet="/art/axe-mobile.avif" />
+            <source type="image/avif" srcSet="/art/axe.avif" />
+            <source media="(max-width: 680px)" srcSet="/art/axe-mobile.webp" />
+            <img className="hero-figure" src="/art/axe.webp" alt="" width="1440" height="810" fetchPriority="high" />
           </picture></div>
+          <div className="hero-far-smoke" />
           <div className="hero-smoke" />
           <canvas className="embers" width="1" height="1" />
         </div>
         <div className="shell landing-stage">
           <div className="hero-copy">
             <div className="chapter-index hero-index" aria-hidden="true">01<span>+</span></div>
-            <h1 id="page-title">DOTA COACH AI</h1>
-            <p className="hero-subtitle">Каждая ошибка — возможность стать сильнее</p>
-            <p className="hero-description">Интеллектуальный тренер Dota 2 помогает понимать игровые решения и совершенствовать навыки на основе анализа оригинальных реплеев.</p>
+            <h1 id="page-title">ИГРАЙ <br />УМНЕЕ.</h1>
+            <p className="hero-subtitle">Персональный AI-тренер Dota&nbsp;2.</p>
+            <p className="hero-description">Разбирай оригинальные реплеи по эпизодам и игровой телеметрии.</p>
             <div className="landing-actions">
               <a className="primary-action" href="/upload">Начать разбор <span aria-hidden="true">↗</span></a>
               <a className="text-action" href="/inspector">Открыть Replay Inspector <span aria-hidden="true">↗</span></a>
@@ -77,7 +79,7 @@ function Landing() {
           <p>Изучай позиционирование, использование способностей и предметов, полученный урон и обстоятельства смерти.</p>
         </div>
         <div className="analysis-scene">
-          <DeferredArt className="analysis-figure chapter-figure" src="/art/analysis.avif" alt="" width="680" height="1020" />
+          <DeferredArt className="analysis-figure chapter-figure" src="/art/shadow-fiend.avif" mobileSrc="/art/shadow-fiend-mobile.avif" alt="" width="1100" height="570" />
           <section className="field-note analysis-note"><h3>Позиционирование</h3><p>Положение героя по тикам и расстояния до союзников и противников.</p></section>
           <section className="red-note analysis-red"><h3>В моменте</h3><p>Смерти и воскрешения, полученный урон, способности и предметы.</p></section>
         </div>
@@ -85,6 +87,7 @@ function Landing() {
       </section>
 
       <section className="video-chapter" id="video-review" aria-labelledby="video-heading">
+        <DeferredArt className="video-crest" src="/art/storm-spirit.avif" mobileSrc="/art/storm-spirit-mobile.avif" alt="" width="1000" height="563" />
         <div className="shell video-chapter-inner">
           <div className="video-intro">
             <span className="chapter-index" aria-hidden="true">03.</span>
@@ -95,7 +98,7 @@ function Landing() {
           <div className="video-notes">
             <figure className="inspector-preview">
               <a href="/inspector?match=9138984779#inspector" aria-label="Открыть Replay Inspector"><DeferredArt src="/art/inspector-storm.webp" alt="Replay Inspector. Эпизоды Storm Spirit и шкала тиков матча 9138984779" width="850" height="427" /></a>
-              <figcaption><span>Storm Spirit · матч 9138984779</span><a href="/inspector#video-setup">Подключить видео ↗</a></figcaption>
+              <figcaption><span className="preview-hero"><SteamArt group="heroes" name="storm_spirit" />Storm Spirit · матч 9138984779</span><a href="/inspector#video-setup">Подключить видео ↗</a></figcaption>
             </figure>
             <p>Снимок Replay Inspector показывает реальные эпизоды. Голосовой разбор в разработке.</p>
           </div>
@@ -103,10 +106,10 @@ function Landing() {
       </section>
 
       <section className="shell coach-chapter paper-chapter" id="coach" aria-labelledby="coach-heading">
-        <div className="coach-scene"><DeferredArt className="coach-figure chapter-figure" src="/art/coach.avif" alt="" width="680" height="1020" /><div className="red-note coach-red">Пять позиций. Разные задачи в одном матче.</div></div>
+        <div className="coach-scene"><DeferredArt className="coach-figure chapter-figure" src="/art/dragon-knight.avif" mobileSrc="/art/dragon-knight-mobile.avif" alt="" width="1050" height="591" /><div className="red-note coach-red">Пять позиций. Разные задачи в одном матче.</div></div>
         <div className="coach-copy">
           <span className="chapter-index" aria-hidden="true">04.</span>
-          <h2 id="coach-heading">ТВОЙ ПЕРСОНАЛЬНЫЙ ПУТЬ К ПОБЕДЕ</h2>
+          <h2 id="coach-heading"><span>ТВОЙ ПЕРСОНАЛЬНЫЙ</span><span>ПУТЬ К ПОБЕДЕ</span></h2>
           <p>Выбери позицию, с которой сыграл матч. Инспектор добавит её в контекст разбора.</p>
           <ol className="position-list">
             {positions.map(([position, description], index) => <li key={position}><a href={`/inspector?role=${index + 1}#inspector`}><span>{String(index + 1).padStart(2, '0')}</span><div><strong>{position}</strong><small>{description}</small></div><i aria-hidden="true">↗</i></a></li>)}
@@ -116,8 +119,8 @@ function Landing() {
       </div>
 
       <section className="landing-finale" aria-labelledby="final-heading">
-        <DeferredArt className="finale-figure" src="/art/sentinel.avif" alt="" width="800" height="1000" />
-        <div className="shell finale-inner"><span className="chapter-index finale-index" aria-hidden="true">05.</span><h2 id="final-heading">ТВОЯ СЛЕДУЮЩАЯ ИГРА<br />НАЧИНАЕТСЯ ЗДЕСЬ</h2><a className="primary-action" href="/upload">Загрузить реплей <span aria-hidden="true">↗</span></a>
+        <DeferredArt className="finale-figure" src="/art/juggernaut.avif" mobileSrc="/art/juggernaut-mobile.avif" alt="" width="810" height="550" />
+        <div className="shell finale-inner"><span className="chapter-index finale-index" aria-hidden="true">05.</span><h2 id="final-heading">ТВОЯ СЛЕДУЮЩАЯ ИГРА<br />НАЧИНАЕТСЯ ЗДЕСЬ</h2><a className="primary-action" href="/upload">Начать разбор <span aria-hidden="true">↗</span></a>
         </div>
       </section>
     </main>

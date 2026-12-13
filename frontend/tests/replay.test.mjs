@@ -1,11 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { actionName, interpolate, repeatBounds } from '../src/replay.ts';
+import { transitionKind } from '../src/navigation.ts';
 
 const clip = {
   start_tick: 100, end_tick: 400,
   sync_points: [{ tick: 100, video_seconds: 1 }, { tick: 200, video_seconds: 3 }, { tick: 400, video_seconds: 13 }],
 };
+
+test('only same-origin navigation between existing pages opts into page transitions', () => {
+  const home = new URL('http://127.0.0.1:8000/');
+  const upload = new URL('/upload', home);
+  assert.equal(transitionKind(home, upload), 'ink');
+  assert.equal(transitionKind(upload, new URL('/inspector?match=42#inspector', home)), 'quick');
+  assert.equal(transitionKind(home, new URL('/#analysis', home)), null);
+  assert.equal(transitionKind(home, new URL('https://elsewhere.test/upload')), null);
+  assert.equal(transitionKind(home, new URL('/api/matches', home)), null);
+});
 
 test('repeat uses both anchors and the overlapping calibrated part of an episode', () => {
   assert.deepEqual(repeatBounds(clip, 80, 300, 20), { start: 1, end: 8 });
