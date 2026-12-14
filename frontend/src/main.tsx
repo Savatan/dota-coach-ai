@@ -6,9 +6,9 @@ import {
 } from './replay';
 import './styles.css';
 import './inspector.css';
-import { roles, SiteFooter, SiteHeader } from './site';
+import { PageTitle, roles, SiteFooter, SiteHeader } from './site';
 import { apiJson, apiUrl } from './api';
-import { eventArt, heroArt, slotArt, SteamArt } from './steam-art';
+import { eventArt, heroArt, heroCover, slotArt, SteamArt } from './steam-art';
 function useApi<T>(url: string | null, refresh = 0): { data?: T; error?: string; loading: boolean } {
   const [result, setResult] = useState<{ url: string; refresh: number; data?: T; error?: string }>();
   useEffect(() => {
@@ -26,12 +26,23 @@ function useApi<T>(url: string | null, refresh = 0): { data?: T; error?: string;
   return result?.url === url && result.refresh === refresh ? { ...result, loading: false } : { loading: Boolean(url) };
 }
 
+function HeroArtwork({ hero }: { hero: string | null }) {
+  const name = heroArt(hero);
+  const cover = heroCover(name);
+  if (!cover) return name ? <SteamArt group="heroes" name={name} /> : null;
+  return <picture>
+    <source media="(max-width: 680px)" srcSet={`/art/${cover}-mobile.avif`} />
+    <img src={`/art/${cover}.avif`} alt="" />
+  </picture>;
+}
+
 function ReplayInspector() {
   const [entry] = useState(() => new URLSearchParams(window.location.search));
-  const [selectedMatch, setMatch] = useState(entry.get('match') ?? '');
-  const [playerChoice, setPlayer] = useState<{ match: string; id: number }>();
-  const [selection, setSelection] = useState<{ scope: string; id: string }>();
-  const [roleChoice, setRole] = useState<Record<string, string>>({});
+  const [saved] = useState(() => history.state?.inspector);
+  const [selectedMatch, setMatch] = useState<string>(entry.get('match') ?? saved?.match ?? '');
+  const [playerChoice, setPlayer] = useState<{ match: string; id: number } | undefined>(saved?.player);
+  const [selection, setSelection] = useState<{ scope: string; id: string } | undefined>(saved?.selection);
+  const [roleChoice, setRole] = useState<Record<string, string>>(saved?.roles ?? {});
   const [retry, setRetry] = useState(0);
   const matches = useApi<Match[]>('/api/matches', retry);
   const matchId = matches.data?.some(item => item.match_id === selectedMatch) ? selectedMatch : matches.data?.[0]?.match_id ?? '';
@@ -40,8 +51,12 @@ function ReplayInspector() {
   const players = useApi<Player[]>(matchPath && `${matchPath}/players`, retry);
   const selectablePlayers = players.data?.filter((candidate): candidate is SelectablePlayer => candidate.player_id != null);
   const preferred = selectablePlayers?.find(candidate => candidate.player_id === match.data?.preferred_player_id);
-  const player = playerChoice && playerChoice.match === matchId ? selectablePlayers?.find(candidate => candidate.player_id === playerChoice.id)
-    : preferred ?? selectablePlayers?.[0];
+  const chosenPlayer = playerChoice?.match === matchId
+    ? selectablePlayers?.find(candidate => candidate.player_id === playerChoice.id)
+    : undefined;
+  const player = chosenPlayer ?? preferred ?? selectablePlayers?.[0];
+  const empty = matches.data?.length === 0;
+  const coverHero = empty ? 'storm_spirit' : player?.hero ?? null;
   const scope = player && `${matchId}/${player.player_id}`;
   const playerPath = player && `${matchPath}/players/${player.player_id}`;
   const episodes = useApi<EpisodeSummary[]>(playerPath ? `${playerPath}/episodes` : null, retry);
@@ -52,12 +67,27 @@ function ReplayInspector() {
   const entryRole = entry.get('role') ?? '';
   const role = scope ? roleChoice[scope] ?? (/^[1-5]$/.test(entryRole) ? entryRole : '') : '';
   const error = matches.error ?? match.error ?? players.error ?? episodes.error ?? detail.error;
-  const setupLink = useRef(location.hash === '#video-setup');
+  // A new fragment creates its own history entry. Carry the player's choices
+  // across it so Back also works when the browser discards the document.
+  const playerId = player?.player_id;
+  useEffect(() => {
+    if (!matchId || playerId == null) return;
+    const inspector = { match: matchId, player: { match: matchId, id: playerId }, selection, roles: roleChoice };
+    function remember() {
+      history.replaceState({ ...history.state, inspector }, '');
+    }
+    remember();
+    window.addEventListener('hashchange', remember);
+    return () => window.removeEventListener('hashchange', remember);
+  }, [matchId, playerId, selection, roleChoice]);
+
+  const initialSection = useRef(location.hash.slice(1));
   const loadingMatch = matches.loading || match.loading || players.loading || episodes.loading || detail.loading;
   useEffect(() => {
-    if (loadingMatch || !setupLink.current) return;
-    setupLink.current = false;
-    if (location.hash === '#video-setup') document.getElementById('video-setup')?.scrollIntoView({ behavior: 'instant', block: 'end' });
+    const id = initialSection.current;
+    if (loadingMatch || !id || location.hash !== '#' + id) return;
+    initialSection.current = '';
+    if (id !== 'top') document.getElementById(id)?.scrollIntoView({ behavior: 'instant' });
   }, [loadingMatch]);
   const [delayed, setDelayed] = useState(false);
   useEffect(() => {
@@ -71,68 +101,106 @@ function ReplayInspector() {
     setSelection(undefined);
     const url = new URL(location.href);
     url.searchParams.set('match', id);
-    history.replaceState(null, '', url);
+    history.replaceState({ ...history.state, inspector: undefined }, '', url);
   }
 
   return <>
     <SiteHeader page="inspector" />
-    <main className="shell inspector-shell">
+    <main className="inspector-shell">
       <header className="inspector-intro">
-        <div><div className="eyebrow"><i /> DOTA 2</div><h1>Replay Inspector</h1></div>
-        {player?.hero && <figure className="inspector-hero" key={`${matchId}/${player.player_id}`}><SteamArt group="heroes" name={heroArt(player.hero)} /><figcaption>{displayName(player.hero)}</figcaption></figure>}
-        <a href="/upload" className="jump-button">Загрузить демку ↗</a>
+        <div className="inspector-cover" key={coverHero} aria-hidden="true">
+          <HeroArtwork hero={coverHero} />
+        </div>
+        <div className="shell inspector-heading">
+          <div>
+            <PageTitle index="03" label="Анализ матча" />
+            <h1>Replay <em>Inspector.</em></h1>
+          </div>
+          {player?.hero && <div className="selected-hero" key={scope}>
+            <strong>{displayName(player.hero)}</strong>
+            <span>{player.name}</span>
+          </div>}
+        </div>
       </header>
-      <section className="inspector" id="inspector" aria-labelledby="inspector-title">
-        <div className="section-heading"><h2 id="inspector-title">Матч и эпизоды</h2><span className="secondary">{match.data?.last_tick && match.data.tick_interval_seconds ? `Длина реплея · ${clock(match.data.last_tick * match.data.tick_interval_seconds)}` : ''}</span></div>
-        <div className="filters">
-          <label><span>Матч</span><select value={matchId} onChange={event => chooseMatch(event.target.value)} disabled={!matches.data?.length}>
-            {!matches.data?.length && <option value="">{matches.loading ? 'Загрузка…' : 'Нет выгрузок'}</option>}
-            {matches.data?.map(item => <option key={item.match_id} value={item.match_id}>#{item.match_id}{item.game_build ? ` · билд ${item.game_build}` : ''}</option>)}
-          </select></label>
-          <label className="player-control"><span>Игрок</span><select value={player?.player_id ?? ''} disabled={!selectablePlayers?.length} onChange={event => { setPlayer({ match: matchId, id: Number(event.target.value) }); setSelection(undefined); }}>
-            {!selectablePlayers?.length && <option value="">{players.loading ? 'Загрузка…' : players.data?.length ? 'ID игроков неизвестны' : 'Нет игроков'}</option>}
-            {playerTeams.map(([team, label]) => {
-              const teamPlayers = players.data?.filter(item => team === 0 ? item.team !== 2 && item.team !== 3 : item.team === team);
-              return teamPlayers?.length ? <optgroup key={team} label={label}>{teamPlayers.map((item, index) => <option key={item.player_id ?? `unknown-${index}`} disabled={item.player_id == null} value={item.player_id ?? `unknown-${index}`}>{displayName(item.hero)}{item.name ? ` · ${item.name}` : ''}{item.player_id == null ? ' · ID неизвестен' : ''}</option>)}</optgroup> : null;
-            })}
-          </select></label>
-          <label><span>Позиция</span><select value={role} disabled={!scope} onChange={event => scope && setRole({ ...roleChoice, [scope]: event.target.value })}>
-            <option value="">Не указана</option>{roles.map((name, index) => <option key={name} value={index + 1}>{index + 1} · {name}</option>)}
-          </select></label>
-        </div>
-        {error && <div className="notice" role="alert">{error} <button type="button" onClick={() => { setMatch(''); setPlayer(undefined); setSelection(undefined); setRetry(retry + 1); }}>Повторить</button></div>}
-        {matches.loading && delayed && <p className="notice" role="status">Сервер отвечает дольше обычного. Если сервис Render был неактивен, каталогу может понадобиться время для загрузки.</p>}
-        {!error && matches.data?.length === 0 && <p className="notice">В папке storage пока нет обработанных матчей.</p>}
-        <div className="workspace-grid">
-          <aside className="episode-list" aria-label="Эпизоды игрока">
-            <div className="panel-heading"><h3>Эпизоды</h3><span>{episodes.data?.length ?? '—'}</span></div>
-            <div className="episode-scroll">
-              {episodes.data?.map((episode, index) => <button key={episode.id} type="button" className={`episode-row ${episode.kind === 'reincarnation' ? 'revival' : ''}`} aria-pressed={episode.id === selectedEpisode?.id} onClick={() => scope && setSelection({ scope, id: episode.id })}>
-                <span className="event-symbol" aria-hidden="true">{episode.kind === 'reincarnation' ? '↻' : '✦'}</span>
-                <span className="episode-label"><strong>{episodeName(episode.kind)}</strong><small>{episode.attacker_unit ? displayName(episode.attacker_unit) : `Тик ${numbers.format(episode.tick)}`}</small></span>
-                <span className="episode-clock" aria-label={`Игровое время ${clock(episode.game_time_seconds)}`}><strong>{clock(episode.game_time_seconds)}</strong><small>{String(index + 1).padStart(2, '0')}</small></span>
-              </button>)}
-              {episodes.loading && <p className="helper">Загрузка эпизодов…</p>}
-              {episodes.data?.length === 0 && <p className="helper">Для этого игрока нет подтверждённых эпизодов в выгрузке.</p>}
-              {!player && !episodes.loading && <p className="helper">Выберите матч и игрока.</p>}
-            </div>
-            <section className="trainer-status" aria-labelledby="trainer-title"><h4 id="trainer-title">AI-тренер</h4><p>Объяснения игровых решений в разработке. Телеметрия эпизода доступна ниже.</p></section>
-          </aside>
-          {detail.data && player && playerPath ? <EpisodeView key={`${scope}/${detail.data.id}`} episode={detail.data} player={player} playerPath={playerPath} tickInterval={match.data?.tick_interval_seconds} refreshVideo={() => setDetailRefresh(value => value + 1)} markers={episodes.data ?? []} selectEpisode={id => scope && setSelection({ scope, id })} />
-            : <section className="video-panel empty-detail"><div className="panel-heading"><h3>Оригинальное видео</h3></div><div className="video-placeholder"><div className="film-mark" aria-hidden="true">▷</div><strong>{detail.loading ? 'Загрузка эпизода…' : 'Выберите эпизод'}</strong></div></section>}
-        </div>
-      </section>
-      <section className="match-archive" id="archive" aria-labelledby="archive-title">
-        <div className="section-heading"><h2 id="archive-title">Архив матчей</h2><span className="secondary">{matches.data?.length ? `${matches.data.length} в архиве` : ''}</span></div>
-        {matches.data?.length ? <div className="archive-grid">
-          {matches.data.map((item, index) => <a className="archive-card" data-scene={index % 3} key={item.match_id}
-            href="#inspector" aria-current={item.match_id === matchId ? 'true' : undefined} onClick={() => chooseMatch(item.match_id)}>
-            <div className="archive-art" aria-hidden="true"><span> {String(index + 1).padStart(2, '0')} </span></div>
-            <div className="archive-caption"><strong>#{item.match_id}</strong><span>{item.game_build ? `Обработан · билд ${item.game_build}` : 'Обработан'}</span><b aria-hidden="true">↗</b></div>
-          </a>)}
-        </div> : <p className="helper">{matches.loading ? 'Загрузка архива…' : 'В архиве пока нет матчей.'}</p>}
-      </section>
-      <details className="setup" id="video-setup" open={location.hash === '#video-setup' || undefined}><summary>Как подключить оригинальное видео</summary><p>Запишите нужный фрагмент из оригинального реплея в клиенте Dota 2. Поместите MP4 или WebM и JSON с точками синхронизации в <code>storage/videos</code>. Укажите ID матча, ID игрока и соответствия между тиками реплея и секундами видео. После этого снова откройте эпизод. Полный пример есть в README проекта.</p></details>
+      <div className="shell inspector-body">
+        <nav className="inspector-subnav" aria-label="Разделы инспектора">
+          {!empty && <a href="#inspector">Матч и эпизоды</a>}
+          {!empty && <a href="#telemetry" aria-disabled={!detail.data} onClick={event => { if (!detail.data) event.preventDefault(); }}>Телеметрия</a>}
+          {!empty && <a href="#archive">Архив</a>}
+          <a href="#video-setup" onClick={() => document.getElementById('video-setup')?.setAttribute('open', '')}>Подключить видео</a>
+          {!empty && <a className="text-action" href="/upload">Загрузить реплей <span aria-hidden="true">↗</span></a>}
+        </nav>
+        {empty ? <section className="empty-archive-note" id="archive">
+          <div>
+            <h2 id="inspector">Первый разбор</h2>
+            <p>В архиве пока нет матчей. Загрузи файл .dem из Dota 2, чтобы выбрать героя и открыть его эпизоды.</p>
+          </div>
+          <a className="primary-action" href="/upload">Загрузить реплей <span aria-hidden="true">↗</span></a>
+        </section> :
+        <section className="inspector" id="inspector" aria-label="Матч и эпизоды">
+          <div className="filters">
+            <label><span>Матч</span><select value={matchId} onChange={event => chooseMatch(event.target.value)} disabled={!matches.data?.length}>
+              {!matches.data?.length && <option value="">{matches.loading ? 'Загрузка…' : 'Нет выгрузок'}</option>}
+              {matches.data?.map(item => <option key={item.match_id} value={item.match_id}>#{item.match_id}{item.game_build ? ` · билд ${item.game_build}` : ''}</option>)}
+            </select></label>
+            <label className="player-control"><span>Игрок</span>
+              {player?.hero && <SteamArt group="heroes" name={heroArt(player.hero)} />}
+              <select value={player?.player_id ?? ''} disabled={!selectablePlayers?.length} onChange={event => { setPlayer({ match: matchId, id: Number(event.target.value) }); setSelection(undefined); }}>
+                {!selectablePlayers?.length && <option value="">{players.loading ? 'Загрузка…' : players.data?.length ? 'ID игроков неизвестны' : 'Нет игроков'}</option>}
+                {playerTeams.map(([team, label]) => {
+                  const teamPlayers = players.data?.filter(item => team === 0 ? item.team !== 2 && item.team !== 3 : item.team === team);
+                  return teamPlayers?.length ? <optgroup key={team} label={label}>{teamPlayers.map((item, index) => <option key={item.player_id ?? `unknown-${index}`} disabled={item.player_id == null} value={item.player_id ?? `unknown-${index}`}>{displayName(item.hero)}{item.name ? ` · ${item.name}` : ''}{item.player_id == null ? ' · ID неизвестен' : ''}</option>)}</optgroup> : null;
+                })}
+              </select>
+            </label>
+            <label className="role-control"><span>Позиция</span><select value={role} disabled={!scope} onChange={event => scope && setRole({ ...roleChoice, [scope]: event.target.value })}>
+              <option value="">Не указана</option>{roles.map((name, index) => <option key={name} value={index + 1}>{index + 1} · {name}</option>)}
+            </select></label>
+          </div>
+          {error && <div className="notice" role="alert">{error} <button type="button" onClick={() => { setMatch(''); setPlayer(undefined); setSelection(undefined); setRetry(retry + 1); }}>Повторить</button></div>}
+          {matches.loading && delayed && <p className="notice" role="status">Сервер отвечает дольше обычного. Если сервис Render был неактивен, каталогу может понадобиться время для загрузки.</p>}
+          <div className="workspace-grid" aria-busy={loadingMatch}>
+            <aside className="episode-list" aria-label="Эпизоды игрока">
+              <div className="panel-heading"><h3>Эпизоды</h3><span>{episodes.data?.length ?? '—'}</span></div>
+              <div className="episode-scroll" key={scope}>
+                {episodes.data?.map((episode, index) => <button key={episode.id} type="button" className={`episode-row ${episode.kind === 'reincarnation' ? 'revival' : ''}`} aria-pressed={episode.id === selectedEpisode?.id} onClick={() => scope && setSelection({ scope, id: episode.id })}>
+                  <span className="event-symbol" aria-hidden="true">
+                    {episode.kind === 'reincarnation' ? '↻' : episode.attacker_unit?.startsWith('npc_dota_hero_')
+                      ? <SteamArt group="heroes" name={heroArt(episode.attacker_unit)} /> : '✦'}
+                  </span>
+                  <span className="episode-label"><strong>{episodeName(episode.kind)}</strong><small>{episode.attacker_unit ? displayName(episode.attacker_unit) : `Тик ${numbers.format(episode.tick)}`}</small></span>
+                  <span className="episode-clock" aria-label={`Игровое время ${clock(episode.game_time_seconds)}`}><strong>{clock(episode.game_time_seconds)}</strong><small>{String(index + 1).padStart(2, '0')}</small></span>
+                </button>)}
+                {episodes.loading && <p className="helper">Загрузка эпизодов…</p>}
+                {episodes.data?.length === 0 && <p className="helper">Для этого игрока нет подтверждённых эпизодов в выгрузке.</p>}
+                {!player && !episodes.loading && <p className="helper">Выберите матч и игрока.</p>}
+              </div>
+              {match.data?.last_tick && match.data.tick_interval_seconds ? <div className="episode-duration">
+                <span>Длина реплея</span>
+                <time>{clock(match.data.last_tick * match.data.tick_interval_seconds)}</time>
+              </div> : null}
+            </aside>
+            {detail.data && player && playerPath ? <EpisodeView key={`${scope}/${detail.data.id}`} episode={detail.data} player={player} playerPath={playerPath} tickInterval={match.data?.tick_interval_seconds} refreshVideo={() => setDetailRefresh(value => value + 1)} markers={episodes.data ?? []} selectEpisode={id => scope && setSelection({ scope, id })} />
+              : <section className="video-panel empty-detail">
+                  <div className="panel-heading"><h3>Оригинальное видео</h3></div>
+                  <div className="video-placeholder" role="status">
+                    <strong>{loadingMatch ? 'Загрузка эпизода…' : 'Эпизод не выбран'}</strong>
+                  </div>
+                </section>}
+          </div>
+        </section>}
+        {!empty && <section className="match-archive" id="archive" aria-labelledby="archive-title">
+          <div className="section-heading"><h2 id="archive-title">Архив матчей</h2><span className="secondary">{matches.data?.length ? `${matches.data.length} в архиве` : ''}</span></div>
+          {matches.data?.length ? <div className="archive-grid">
+            {matches.data.map((item, index) => <a className="archive-card" key={item.match_id}
+              href="#inspector" aria-current={item.match_id === matchId ? 'true' : undefined} onClick={() => chooseMatch(item.match_id)}>
+              <div className="archive-art" aria-hidden="true"><span> {String(index + 1).padStart(2, '0')} </span></div>
+              <div className="archive-caption"><strong>#{item.match_id}</strong><span>{item.game_build ? `Обработан · билд ${item.game_build}` : 'Обработан'}</span><b aria-hidden="true">↗</b></div>
+            </a>)}
+          </div> : <p className="helper">{matches.loading ? 'Загрузка архива…' : 'В архиве пока нет матчей.'}</p>}
+        </section>}
+        <details className="setup" id="video-setup" open={location.hash === '#video-setup' || undefined}><summary>Как подключить оригинальное видео</summary><p>Запишите нужный фрагмент из оригинального реплея в клиенте Dota 2. Поместите MP4 или WebM и JSON с точками синхронизации в <code>storage/videos</code>. Укажите ID матча, ID игрока и соответствия между тиками реплея и секундами видео. После этого снова откройте эпизод. Полный пример есть в README проекта.</p></details>
+      </div>
     </main>
     <SiteFooter />
   </>;
@@ -208,7 +276,7 @@ function EpisodeView({ episode, player, playerPath, tickInterval, refreshVideo, 
   }
 
   return <div className="episode-detail">
-    <section className="video-panel" aria-labelledby="video-title">
+    <section className="video-panel episode-content-reveal" aria-labelledby="video-title">
       <div className="panel-heading"><h3 id="video-title">Оригинальное видео</h3><span className={`status-pill ${episode.video && !videoError ? 'available' : ''}`}><i />{episode.video && !videoError ? 'Видео подключено' : 'Нет видео'}</span></div>
       {clip ? <video ref={element} src={apiUrl(clip.url)} preload="metadata" controls playsInline onLoadedMetadata={event => { setDuration(event.currentTarget.duration); seek(tick); }} onTimeUpdate={() => videoChanged()} onSeeked={() => videoChanged(true)} onError={() => setVideoError(true)} onEnded={event => {
         if (!repeat || !bounds) return;
@@ -216,7 +284,13 @@ function EpisodeView({ episode, player, playerPath, tickInterval, refreshVideo, 
         video.currentTime = bounds.start;
         void video.play().catch(() => setRepeat(false));
       }} />
-        : <div className="video-placeholder"><div className="film-mark" aria-hidden="true">▷</div><strong>{videoError ? 'Видео не удалось воспроизвести' : 'Видео не привязано'}</strong><p>{videoError ? 'Проверьте файл и его кодек.' : 'Эпизод доступен по данным реплея.'}</p><div className="video-options"><a href="#video-setup" onClick={() => document.querySelector<HTMLDetailsElement>('#video-setup')?.setAttribute('open', '')}>Как подключить видео ↗</a><button type="button" className="jump-button" onClick={refreshVideo}>Проверить видео</button></div></div>}
+        : <div className="video-placeholder">
+          <div className="video-backdrop" aria-hidden="true"><HeroArtwork hero={player.hero} /></div>
+          <div className="film-mark" aria-hidden="true">
+            <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="M4 6h24v20H4zM4 11h24M9 6l3 5m5-5 3 5M14 15v7l6-3.5z" />
+            </svg>
+          </div><strong>{videoError ? 'Видео не удалось воспроизвести' : 'Видео не привязано'}</strong><p>{videoError ? 'Проверьте файл и его кодек.' : 'Эпизод доступен по данным реплея.'}</p><div className="video-options"><a href="#video-setup" onClick={() => document.querySelector<HTMLDetailsElement>('#video-setup')?.setAttribute('open', '')}>Как подключить видео ↗</a><button type="button" className="jump-button" onClick={refreshVideo}>Проверить видео</button></div></div>}
       <div className="timeline">
         <div className="clock-line"><div><span>Игровое время события</span><strong>{clock(episode.game_time_seconds, true)}</strong></div><div><span>Время реплея</span><strong>{clock(replaySeconds, true)}</strong></div><div><span>Время видео</span><strong>{clock(followingVideo && clip ? videoSeconds : null, true)}</strong></div></div>
         <div className="scrubber">
@@ -292,7 +366,7 @@ const CombatLog = memo(function CombatLog({ episode }: { episode: Episode }) {
       <button type="button" aria-pressed={direction === 'out'} onClick={() => { setDirection('out'); setLimit(12); }}>Нанесено {sum('out')}</button>
     </div>}
     {!episode.has_event_telemetry ? <p className="helper">В выгрузке нет боевых событий, связанных с этим игроком.</p> : filtered.length === 0 ? <p className="helper">В этом окне события выбранного типа не записаны.</p> :
-      <div className="combat-list">{filtered.slice(0, limit).map((event, index) => {
+      <div className="combat-list" key={category + direction}>{filtered.slice(0, limit).map((event, index) => {
         const art = eventArt(event.kind, event.name);
         return <div className="combat-row" key={`${event.tick}-${index}`}>
         <time title={`Тик ${event.tick}`}>{clock(event.time_seconds, true)}</time><div className="combat-description">{art && <SteamArt {...art} />}<div><strong>{event.name ? displayName(event.name) : eventLabels[event.kind]}</strong><small>{displayName(event.source?.unit ?? event.damage_source)} → {displayName(event.target?.unit)}</small></div></div>
@@ -306,7 +380,7 @@ const Distances = memo(function Distances({ frame }: { frame: Frame | null }) {
     {!frame?.others.length ? <p className="helper">Данные о ближайших героях недоступны.</p> : (['ally', 'enemy'] as const).map(relation => {
       const heroes = frame.others.filter(other => other.relation === relation).sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
       return <div className="distance-group" key={relation}><h4 className={relation}>{relation === 'ally' ? 'Союзники' : 'Противники'}</h4>
-        {heroes.length ? heroes.map(other => <div key={other.player_id}><span>{displayName(other.hero)}</span><strong>{other.distance == null ? '—' : numbers.format(other.distance)}</strong></div>) : <p className="helper">Нет данных.</p>}
+        {heroes.length ? heroes.map(other => <div key={other.player_id}><span><SteamArt group="heroes" name={heroArt(other.hero)} />{displayName(other.hero)}</span><strong>{other.distance == null ? '—' : numbers.format(other.distance)}</strong></div>) : <p className="helper">Нет данных.</p>}
       </div>;
     })}
   </section>;

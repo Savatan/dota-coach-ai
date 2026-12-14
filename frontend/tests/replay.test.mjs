@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { actionName, interpolate, repeatBounds } from '../src/replay.ts';
-import { transitionKind } from '../src/navigation.ts';
+import { reverseTransition, transitionKind } from '../src/navigation.ts';
 
 const clip = {
   start_tick: 100, end_tick: 400,
@@ -13,9 +13,23 @@ test('only same-origin navigation between existing pages opts into page transiti
   const upload = new URL('/upload', home);
   assert.equal(transitionKind(home, upload), 'ink');
   assert.equal(transitionKind(upload, new URL('/inspector?match=42#inspector', home)), 'quick');
+  assert.equal(transitionKind(home, new URL('/inspector', home)), 'ink');
+  assert.equal(transitionKind(new URL('/inspector', home), home), 'ink');
+  assert.equal(transitionKind(new URL('/inspector', home), upload), 'quick');
+  assert.equal(transitionKind(upload, home), 'ink');
   assert.equal(transitionKind(home, new URL('/#analysis', home)), null);
   assert.equal(transitionKind(home, new URL('https://elsewhere.test/upload')), null);
   assert.equal(transitionKind(home, new URL('/api/matches', home)), null);
+});
+
+test('return journeys use the opposite edge regardless of the replay URL', () => {
+  const pages = ['/', '/upload/', '/inspector?match=42#inspector'].map(path => new URL(path, 'https://example.test'));
+  for (const [from, source] of pages.entries()) {
+    for (const [to, target] of pages.entries()) {
+      assert.equal(reverseTransition(source, target), from > to);
+    }
+  }
+  assert.equal(transitionKind(pages[2], new URL('#archive', pages[2])), null);
 });
 
 test('repeat uses both anchors and the overlapping calibrated part of an episode', () => {

@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { transitionKey } from './src/navigation';
 
 export default defineConfig({
   plugins: [{
@@ -6,14 +7,21 @@ export default defineConfig({
     transformIndexHtml() {
       // Mark an intended arrival before the first paint. Direct visits and Back stay native.
       return [{ tag: 'script', injectTo: 'head-prepend', children: `try {
-        const key = 'dotacoach-route-v1';
+        const key = '${transitionKey}';
         const route = JSON.parse(sessionStorage.getItem(key));
         sessionStorage.removeItem(key);
-        if (route && route.href === location.href && route.expire > Date.now() &&
+        if (performance.getEntriesByType('navigation')[0]?.type === 'navigate' && route && route.href === location.href && route.expire > Date.now() &&
             (route.kind === 'ink' || route.kind === 'quick') &&
             localStorage.getItem('dotacoach-effects') !== 'low' &&
             !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          document.documentElement.toggleAttribute('data-reverse', route.reverse === true);
           document.documentElement.dataset.routeIn = route.kind;
+          setTimeout(() => {
+            if (!document.documentElement.dataset.routeIn) return;
+            delete document.documentElement.dataset.reverse;
+            delete document.documentElement.dataset.routeIn;
+            delete document.documentElement.dataset.routeReady;
+          }, 3000);
         }
       } catch {}` }];
     },

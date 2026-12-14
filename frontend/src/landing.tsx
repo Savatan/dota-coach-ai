@@ -1,17 +1,17 @@
 import { StrictMode, useEffect, useRef, useState, type ImgHTMLAttributes } from 'react';
 import { createRoot } from 'react-dom/client';
 import { animateLanding } from './landing-motion';
-import { SiteFooter, SiteHeader, useEffectsQuality } from './site';
+import { PageTitle, SiteFooter, SiteHeader, useEffectsQuality } from './site';
 import { SteamArt } from './steam-art';
 import './styles.css';
 import './landing.css';
 
 const positions = [
-  ['Carry', 'Фарм, тайминги и момент входа в бой.'],
-  ['Mid', 'Темп, перемещения между линиями и реализация преимущества.'],
-  ['Offlane', 'Давление на линии и момент начала драки.'],
-  ['Soft Support', 'Перемещения, помощь на линиях и применение контроля.'],
-  ['Hard Support', 'Защита керри, позиционирование и расход ресурсов.'],
+  ['Carry', 'Фарм, тайминги и момент входа в бой.', 'juggernaut'],
+  ['Mid', 'Темп, перемещения между линиями и реализация преимущества.', 'storm_spirit'],
+  ['Offlane', 'Давление на линии и момент начала драки.', 'axe'],
+  ['Soft Support', 'Перемещения, помощь на линиях и применение контроля.', 'rubick'],
+  ['Hard Support', 'Защита керри, позиционирование и расход ресурсов.', 'crystal_maiden'],
 ];
 
 function DeferredArt({ src, mobileSrc, ...props }: ImgHTMLAttributes<HTMLImageElement> & { mobileSrc?: string }) {
@@ -56,17 +56,16 @@ function Landing() {
         </div>
         <div className="shell landing-stage">
           <div className="hero-copy">
-            <div className="chapter-index hero-index" aria-hidden="true">01<span>+</span></div>
-            <h1 id="page-title">ИГРАЙ <br />УМНЕЕ.</h1>
-            <p className="hero-subtitle">Персональный AI-тренер Dota&nbsp;2.</p>
-            <p className="hero-description">Разбирай оригинальные реплеи по эпизодам и игровой телеметрии.</p>
+            <PageTitle index="01" label="Персональный тренер Dota 2" />
+            <h1 id="page-title"><span>ИГРАЙ</span><br /><em>УМНЕЕ.</em></h1>
+            <p className="hero-description">Разбирай свои матчи по эпизодам. Изучай урон, позиции героев и применение способностей.</p>
             <div className="landing-actions">
               <a className="primary-action" href="/upload">Начать разбор <span aria-hidden="true">↗</span></a>
-              <a className="text-action" href="/inspector">Открыть Replay Inspector <span aria-hidden="true">↗</span></a>
-              <a className="text-action hero-more" href="#analysis">Узнать больше <span aria-hidden="true">↓</span></a>
+              <a className="text-action" href="/inspector">Replay Inspector <span aria-hidden="true">↗</span></a>
             </div>
           </div>
-          <span className="hero-rule" aria-hidden="true" />
+          <div className="hero-marginal" aria-hidden="true"><i /><strong>MOGUL KHAN</strong><span>AXE · DOTA 2</span></div>
+          <div className="hero-chapters"><a href="#analysis"><b>02</b> Ошибки <span>↓</span></a><a href="#video-review"><b>03</b> Эпизоды <span>↓</span></a><a href="#coach"><b>04</b> Позиции <span>↓</span></a></div>
         </div>
       </section>
 
@@ -74,13 +73,13 @@ function Landing() {
       <div className="ink-spine" aria-hidden="true" />
       <section className="shell analysis-chapter paper-chapter" id="analysis" aria-labelledby="analysis-heading">
         <div className="analysis-heading">
-          <span className="chapter-index" aria-hidden="true">02.</span>
+          <div className="chapter-label"><span className="chapter-index" aria-hidden="true">02.</span><span>NEVERMORE<br />ПОЛЕВОЙ РАЗБОР</span></div>
           <h2 id="analysis-heading"><span>ПОНИМАЙ</span><span>СВОИ ОШИБКИ</span></h2>
           <p>Изучай позиционирование, использование способностей и предметов, полученный урон и обстоятельства смерти.</p>
         </div>
         <div className="analysis-scene">
           <DeferredArt className="analysis-figure chapter-figure" src="/art/shadow-fiend.avif" mobileSrc="/art/shadow-fiend-mobile.avif" alt="" width="1100" height="570" />
-          <section className="field-note analysis-note"><h3>Позиционирование</h3><p>Положение героя по тикам и расстояния до союзников и противников.</p></section>
+          <div className="art-credit analysis-credit" aria-hidden="true">NEVERMORE <span>/ DEMON EATER</span></div><section className="field-note analysis-note"><h3>Позиционирование</h3><p>Положение героя по тикам и расстояния до союзников и противников.</p></section>
           <section className="red-note analysis-red"><h3>В моменте</h3><p>Смерти и воскрешения, полученный урон, способности и предметы.</p></section>
         </div>
         <p className="analysis-caption">Данные эпизода уже доступны в инспекторе. Оценка решений и персональные рекомендации запланированы для будущего тренера.</p>
@@ -90,10 +89,10 @@ function Landing() {
         <DeferredArt className="video-crest" src="/art/storm-spirit.avif" mobileSrc="/art/storm-spirit-mobile.avif" alt="" width="1000" height="563" />
         <div className="shell video-chapter-inner">
           <div className="video-intro">
-            <span className="chapter-index" aria-hidden="true">03.</span>
+            <div className="chapter-label"><span className="chapter-index" aria-hidden="true">03.</span><span>REPLAY LAB<br />СОБСТВЕННАЯ ИГРА</span></div>
             <h2 id="video-heading">УЧИСЬ НА<br />СОБСТВЕННОЙ ИГРЕ</h2>
             <p>Просматривай эпизоды, изучай телеметрию и возвращайся к важным моментам матча.</p>
-            <a className="primary-action" href="/inspector">Открыть Replay Inspector <span aria-hidden="true">↗</span></a>
+            <a className="primary-action" href="/inspector">Replay Inspector <span aria-hidden="true">↗</span></a>
           </div>
           <div className="video-notes">
             <figure className="inspector-preview">
@@ -108,11 +107,11 @@ function Landing() {
       <section className="shell coach-chapter paper-chapter" id="coach" aria-labelledby="coach-heading">
         <div className="coach-scene"><DeferredArt className="coach-figure chapter-figure" src="/art/dragon-knight.avif" mobileSrc="/art/dragon-knight-mobile.avif" alt="" width="1050" height="591" /><div className="red-note coach-red">Пять позиций. Разные задачи в одном матче.</div></div>
         <div className="coach-copy">
-          <span className="chapter-index" aria-hidden="true">04.</span>
+          <div className="chapter-label"><span className="chapter-index" aria-hidden="true">04.</span><span>DAVION<br />ПЯТЬ ПОЗИЦИЙ</span></div>
           <h2 id="coach-heading"><span>ТВОЙ ПЕРСОНАЛЬНЫЙ</span><span>ПУТЬ К ПОБЕДЕ</span></h2>
           <p>Выбери позицию, с которой сыграл матч. Инспектор добавит её в контекст разбора.</p>
           <ol className="position-list">
-            {positions.map(([position, description], index) => <li key={position}><a href={`/inspector?role=${index + 1}#inspector`}><span>{String(index + 1).padStart(2, '0')}</span><div><strong>{position}</strong><small>{description}</small></div><i aria-hidden="true">↗</i></a></li>)}
+            {positions.map(([position, description, hero], index) => <li key={position}><a href={`/inspector?role=${index + 1}#inspector`}><span className="role-number">{String(index + 1).padStart(2, '0')}</span><SteamArt group="heroes" name={hero} /><div><strong>{position}</strong><small>{description}</small></div><i aria-hidden="true">↗</i></a></li>)}
           </ol>
         </div>
       </section>

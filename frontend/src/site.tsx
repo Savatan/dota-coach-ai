@@ -1,5 +1,5 @@
-import { useEffect, useSyncExternalStore } from 'react';
-import { listenForNavigation } from './navigation';
+import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
+import { finishNavigation, listenForNavigation } from './navigation';
 import '@fontsource/playfair-display/cyrillic-400.css';
 import '@fontsource/playfair-display/latin-400.css';
 
@@ -29,12 +29,22 @@ function sync(event: StorageEvent) {
   if (event.key === preferenceKey || event.key === null) updateQuality(readQuality());
 }
 
+function restoreQuality(event: PageTransitionEvent) {
+  if (event.persisted) updateQuality(readQuality());
+}
+
 function subscribe(listener: () => void) {
-  if (!listeners.size) window.addEventListener('storage', sync);
+  if (!listeners.size) {
+    window.addEventListener('storage', sync);
+    window.addEventListener('pageshow', restoreQuality);
+  }
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
-    if (!listeners.size) window.removeEventListener('storage', sync);
+    if (!listeners.size) {
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('pageshow', restoreQuality);
+    }
   };
 }
 
@@ -45,21 +55,28 @@ export function useEffectsQuality() {
 export function SiteHeader({ page }: { page: 'landing' | 'inspector' | 'upload' }) {
   const effects = useEffectsQuality();
   useEffect(listenForNavigation, []);
+  useLayoutEffect(finishNavigation, []);
   useEffect(() => {
     const fragment = location.hash.slice(1);
-    if (!fragment || scrollY) return;
-    document.getElementById(fragment)?.scrollIntoView({ behavior: 'instant' });
+    if (!fragment || scrollY || page === 'inspector') return;
+    try { document.getElementById(decodeURIComponent(fragment))?.scrollIntoView({ behavior: 'instant' }); } catch { /* malformed fragment */ }
   }, []);
 
   return <header className="topbar" id="top">
     <div className="shell topbar-inner">
-      <a className="brand" href="/" aria-label="DotaCoach AI, главная"><i className="brand-mark" aria-hidden="true">DC</i> <span>DOTA<span>COACH</span> <small>AI</small></span></a>
-      <nav aria-label="Навигация">
-        {page === 'inspector' ? <><a href="#inspector">Матч</a><a href="#telemetry">Телеметрия</a><a href="#archive">Архив</a></>
-          : <><a href="/#analysis">Анализ</a><a href="/#video-review">Видеоразбор</a><a href="/#coach">Позиции</a></>}
+      <a className="brand" href={page === 'landing' ? '#top' : '/'} aria-label="DotaCoach AI, главная"><i className="brand-mark" aria-hidden="true">DC</i> <span>DOTA<span>COACH</span> <small>AI</small></span></a>
+      <nav aria-label="Основная навигация" className="route-nav">
+        <a href={page === 'landing' ? '#top' : '/'} aria-current={page === 'landing' ? 'page' : undefined}>Главная</a>
+        <a href={page === 'upload' ? '#top' : '/upload'} aria-current={page === 'upload' ? 'page' : undefined}>Загрузка</a>
+        <a href={page === 'inspector' ? '#top' : '/inspector'} aria-current={page === 'inspector' ? 'page' : undefined}>Инспектор</a>
       </nav>
       <div className="header-tools">
-        <a className="workspace" href={page === 'inspector' ? '#video-setup' : '/inspector'} onClick={page === 'inspector' ? () => document.getElementById('video-setup')?.setAttribute('open', '') : undefined}><i /> {page === 'inspector' ? 'Подключить видео' : <><span className="workspace-desktop">Replay Inspector</span><span className="workspace-mobile">Инспектор</span></>}</a>
+        <a className="archive-link" href={page === 'inspector' ? '#archive' : '/inspector#archive'}>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+            <path d="M3 4h18v5H3zM5 9v11h14V9M9 13h6" />
+          </svg>
+          Архив матчей
+        </a>
         <details className="effect-settings">
           <summary aria-label="Качество эффектов" title="Качество эффектов"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><path d="M8 3v6m8 0v6m-5 0v6"/></svg></summary>
           <label><span>Качество эффектов</span><select value={effects} onChange={event => {
@@ -73,6 +90,14 @@ export function SiteHeader({ page }: { page: 'landing' | 'inspector' | 'upload' 
   </header>;
 }
 
+export function PageTitle({ index, label }: { index: string; label: string }) {
+  return <div className="page-kicker"><span aria-hidden="true">{index}<sup>+</sup></span>{label}</div>;
+}
+
 export function SiteFooter() {
-  return <footer className="site-footer"><div className="shell footer"><span>DOTA<span className="accent">COACH</span> AI</span><a href="#top">К началу ↑</a></div></footer>;
+  return <footer className="site-footer"><div className="shell footer">
+    <div><strong>DOTA<span className="accent">COACH</span> AI</strong><small>Проект о понимании игры. Не связан с Valve.</small></div>
+    <nav aria-label="Навигация в подвале"><a href="/">Главная</a><a href="/upload">Загрузка</a><a href="/inspector">Инспектор</a></nav>
+    <a className="footer-top" href="#top">К началу ↑</a>
+  </div></footer>;
 }

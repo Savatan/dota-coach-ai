@@ -1,7 +1,7 @@
-import { StrictMode, useRef, useState } from 'react';
+import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { apiJson } from './api';
-import { SiteFooter, SiteHeader } from './site';
+import { PageTitle, SiteFooter, SiteHeader } from './site';
 import { navigateTo } from './navigation';
 import './styles.css';
 import './upload.css';
@@ -15,6 +15,16 @@ function UploadReplay() {
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
+
+  useEffect(() => {
+    function restore(event: PageTransitionEvent) {
+      if (!event.persisted) return;
+      setPending(false);
+      busy.current = false;
+    }
+    window.addEventListener('pageshow', restore);
+    return () => window.removeEventListener('pageshow', restore);
+  }, []);
 
   function choose(candidate?: File) {
     setDragging(false);
@@ -56,9 +66,9 @@ function UploadReplay() {
         <img src="/art/rubick.avif" width="600" height="400" alt="" decoding="async" />
       </picture>
       <div className="shell upload-layout">
-        <p className="eyebrow"><i /> ОРИГИНАЛЬНЫЙ РЕПЛЕЙ</p>
-        <h1>Загрузить демку</h1>
-        <p className="upload-lead">Добавь оригинальный файл матча, чтобы открыть игроков, эпизоды и телеметрию в Replay Inspector.</p>
+        <PageTitle index="02" label="Оригинальный реплей Dota 2" />
+        <h1>Загрузить <em>реплей.</em></h1>
+        <p className="upload-lead">Выбери файл матча из клиента Dota 2. После разбора откроется выбор героя и эпизодов.</p>
         <form className="upload-form" aria-busy={pending} onSubmit={event => { event.preventDefault(); void submit(); }}>
           <div className="drop-area" data-dragging={dragging}
             onDragEnter={event => { if (event.dataTransfer.types.includes('Files') && !busy.current) setDragging(true); }}
@@ -76,6 +86,7 @@ function UploadReplay() {
           <div className="upload-actions"><button className="primary-action" type="submit" disabled={!file || pending}>{pending ? 'Идёт обработка…' : 'Начать разбор'} <span aria-hidden="true">↗</span></button><a href="/inspector#archive">Открыть архив матчей</a></div>
         </form>
       </div>
+      <div className="hero-marginal" aria-hidden="true"><i /><strong>RUBICK</strong><span>THE GRAND MAGUS</span></div>
     </main>
     <SiteFooter />
   </>;
