@@ -1,17 +1,20 @@
 # Графические ресурсы DotaCoach AI
 
-| Файл в `frontend/public/art/` | Размер изображения | Размер файла | Происхождение |
-| --- | ---: | ---: | --- |
-| `warlord.avif` | 1100 × 1100 | 143,3 КБ | Оригинальный полководец проекта, создан встроенным ImageGen в предыдущей редакции. Оптимизирован из WebP с сохранением альфа-канала. |
-| `warlord-mobile.avif` | 660 × 660 | 54,6 КБ | Мобильный вариант того же арта. Исходные WebP используются как запасной формат главного экрана. |
-| `analysis.avif` | 680 × 1020 | 84,9 КБ | Оригинальная фигура из предыдущей редакции проекта, ImageGen. |
-| `coach.avif` | 680 × 1020 | 85,1 КБ | Оригинальный командир из предыдущей редакции проекта, ImageGen. |
-| `sentinel.avif` | 800 × 1000 | 81,9 КБ | Оригинальный часовой из предыдущей редакции проекта, ImageGen. |
-| `citadel.avif` | 960 × 320 | 12,3 КБ | Уменьшенная версия оригинальной панорамы проекта, ImageGen. |
-| `upload.avif` | 1050 × 429 | 19,2 КБ | Оригинальная обложка проекта, ImageGen. Используется только на странице загрузки. |
-| `paper.webp` | 768 × 768 | 2,4 КБ | Карта цвета **Paper 001**, уменьшенная и переведённая в серый. [ambientCG](https://ambientcg.com/view?id=Paper001), [CC0 1.0](https://docs.ambientcg.com/license/). |
-| `inspector-storm.webp` | 850 × 427 | 14,8 КБ | Снимок рабочего интерфейса проекта с реальными эпизодами Storm Spirit, матч 9138984779. Область снимка начинается ниже списка игроков. Видео в эпизоде отсутствовало. |
+Шесть иллюстраций Dota 2 предоставил владелец проекта. Он подтвердил разрешение на их публикацию в GitHub и на Render, а также на использование ресурсов Steam CDN. Имена авторов и отдельные условия разрешения указываются по мере подтверждения. Ссылки на публикации о героях и комплектах помогают опознать изображения.
 
-Три SVG-маски и знак DC принадлежат графическому оформлению проекта. Playfair Display загружается локально в раздельных латинском и кириллическом наборах WOFF2. [Лицензия SIL Open Font License 1.1](../frontend/public/licenses/playfair-display.txt).
+| Иллюстрация в `frontend/public/art/` | AVIF для широкого / узкого экрана | Происхождение |
+| --- | ---: | --- |
+| `axe*.avif` | 78,5 / 43,3 КБ | Вложение с Axe в доспехах The Red Conqueror. [Портфолио Тома Стоквелла](https://tstockwell.artstation.com/projects/ykm48), [публикация изображения](https://www.goodfon.com/games/wallpaper-dota-2-axe-mogul-khan-topor.html) |
+| `shadow-fiend*.avif` | 54,4 / 23,8 КБ | Вложение с Shadow Fiend в облике Demon Eater. [Обновление Rekindling Soul](https://www.dota2.com/rekindlingsoul/) |
+| `dragon-knight*.avif` | 56,2 / 26,1 КБ | Вложение с Dragon Knight и его драконьей формой. [Страница героя](https://www.dota2.com/hero/dragonknight) |
+| `rubick*.avif` | 29,5 / 17,5 КБ | Вложение с Rubick. На главной и странице загрузки используются разные кадрирования. [Страница героя](https://www.dota2.com/hero/rubick) |
+| `juggernaut*.avif` | 36,7 / 16,7 КБ | Вложение с Juggernaut и духом дракона из Bladeform Legacy. [Обновление Valve](https://www.dota2.com/bladeformlegacy?l=english) |
+| `storm-spirit*.avif` | 42,5 / 20,7 КБ | Вложение с Storm Spirit среди молний. [Страница героя](https://www.dota2.com/hero/stormspirit) |
 
-Официальные страницы [Axe](https://www.dota2.com/hero/axe), [Shadow Fiend](https://www.dota2.com/hero/shadowfiend), [Dragon Knight](https://www.dota2.com/hero/dragonknight), [Storm Spirit](https://www.dota2.com/hero/stormspirit) и [Juggernaut](https://www.dota2.com/hero/juggernaut) использовались как референсы. Разрешение на распространение оригинальных иллюстраций, портретов и иконок Valve в этом публичном продукте не подтверждено. В поставку входят оригинальные сцены проекта, текстовые названия героев и реальный снимок телеметрии. [Условия использования Steam, раздел 2](https://store.steampowered.com/subscriber_agreement/#2).
+У главной иллюстрации есть запасные WebP на 69,0 и 39,4 КБ. Браузер предзагружает один подходящий вариант Axe. Иллюстрации нижних глав запрашиваются рядом с видимой областью.
+
+- `paper.webp` — адаптация предоставленного образца Paper 002 в тайл 768 × 768, 23,3 КБ. [ambientCG](https://ambientcg.com/view?id=Paper002), [CC0 1.0](https://docs.ambientcg.com/license/)
+- `citadel.avif` — фоновая панорама предыдущей версии проекта, созданная ImageGen, 12,3 КБ.
+- `inspector-storm.webp` — снимок интерфейса с реальными эпизодами Storm Spirit из матча 9138984779, 14,8 КБ. Снимок содержит телеметрию, а игровой проигрыватель показывает видео только для эпизодов с подключённой записью.
+- Replay Inspector загружает портреты и иконки через Steam CDN по идентификаторам из реплея. При отсутствующем изображении рядом с обозначением сохраняется имя героя, способности или предмета. [Пример портрета](https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/storm_spirit.png), [пример способности](https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/abilities/storm_spirit_ball_lightning.png), [пример предмета](https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/items/phase_boots.png)
+- SVG-маски и знак DC входят в оформление проекта. Playfair Display загружается локально в двух поднаборах WOFF2. [SIL Open Font License 1.1](../frontend/public/licenses/playfair-display.txt)

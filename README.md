@@ -78,32 +78,19 @@ go vet ./...
 go mod verify
 ```
 
-### Художественная главная
+### Художественное оформление и переходы
 
-Переключатель «Качество эффектов» находится в шапке. Сбалансированный режим включён по умолчанию. Высокое качество добавляет глубину при прокрутке и больше искр. Низкое оставляет функциональные переходы. Настройка системы `prefers-reduced-motion` имеет приоритет. Главная использует CSS-анимации и статические SVG-маски. Единственный цикл Canvas для искр приостанавливается вне кадра и в скрытой вкладке. [Источники и размеры артов](docs/visual-assets.md)
+На главной используются адаптивные иллюстрации героев Dota 2, а на странице импорта — композиция с Rubick. Replay Inspector подбирает портрет выбранного героя и иконки к событиям реплея. [Источники и размеры иллюстраций](docs/visual-assets.md)
 
-[Замеры Lighthouse до и после и результаты проверки](docs/performance-redesign.md)
+Кнопка «Начать разбор» запускает Dire Ink. Два слоя со статической SVG-маской проходят по экрану за 180 мс и раскрывают страницу загрузки за 320 мс после её открытия. Переходы к архиву и другим страницам используют короткое появление содержимого за 200 мс. Прямые ссылки и история остаются обычной навигацией браузера.
+
+Переключатель «Качество эффектов» находится в шапке. Сбалансированный режим включён по умолчанию. Высокое качество усиливает параллакс и добавляет искры. Низкое качество и системная настройка `prefers-reduced-motion` отключают декоративные переходы. Canvas с искрами приостанавливается вне кадра и в скрытой вкладке. [Замеры производительности и результаты проверки](docs/performance-redesign.md)
 
 ### Развёртывание
 
 Текущий сервис Render может продолжать собирать Vite и запускать FastAPI в одном сервисе. Сборка создаёт отдельные HTML-входы для `/`, `/upload` и `/inspector`. FastAPI выставляет `no-cache` для HTML и длительный кэш для файлов с хешем Vite. При надобности Frontend Static Site может использовать те же три выходных HTML-файла с правилами rewrite `/inspector → /inspector.html` и `/upload → /upload.html`.
 
 Для раздельного размещения задайте `VITE_API_BASE_URL` при сборке, например `https://api.example.com`. На FastAPI задайте `DOTA_COACH_CORS_ORIGINS` со списком разрешённых origin через запятую. В стандартной локальной сборке обе переменные можно опустить. После простоя бесплатный сервис Render может запускаться дольше. Его локальные загруженные файлы требуют постоянного хранилища, если их нужно сохранять после перезапуска. [Особенности бесплатных сервисов Render](https://render.com/docs/free#free-web-services)
-
-<details>
-<summary>Иллюстрация интерфейса</summary>
-
-Встроенный ImageGen использован для оригинальных сцен и фигур, которые теперь находятся в `frontend/public/art/`. Ниже сохранены промпты исходных иллюстраций. Игровое видео подключается к соответствующим эпизодам.
-
-> Use case: stylized-concept. A 2.45:1 wide original dark fantasy header artwork, no graphic design elements or typography. The user's image is a mood reference for a coal-black battlefield and oxblood accent. An original scarred red-skinned veteran warrior in battered blackened iron armour and a stitched dark cloak, carrying a weighty chipped war hammer downwards, chest-up on the right half of the frame with face around x=69%, chin down and focused. Folklore and woodcut-inspired armor shapes, swept cloth, dark rock, pale smoke and a few ember flecks. Restrained palette: near-black India ink, graphite, deep dried crimson and desaturated bone highlights. Strong chiaroscuro, realistic physically rendered collectible game key art. Leave the left 44% dark, visually quiet and usable for overlaid white copy. Fade the periphery and lower edge into near-black. Original character design, no existing game character, no skulls as iconography, no gore, no logos, no text, no marks, no interface.
-
-> Use case: stylized-concept. A wide 3:1 triptych composition without borders, one seamless hand-painted dark-fantasy concept artwork for three cropped editorial match cards. Three separate focal points at x=16%, 50%, 83% in the middle vertically: a war veteran in black plate in smoke with crimson cloth, a windswept jagged black stone fortress with a thin burning orange horizon, a silent battle standard with oxidised armour and red ember wisps. Low saturation charcoal, dark cool gray, black India ink washes, rust-red only in selective accents, subtle paper grain, strongly readable silhouettes. Keep bottom darker to receive pale UI labels. Original designs, no existing game characters, no text, no marks or interface.
-
-> Use case: stylized-concept. A vertically framed isolated original dark-fantasy figure for a cutout in a textured editorial web collage. Full body, premium photoreal fantasy game concept art of a tall fire-scarred spectral guardian with an expressive asymmetrical black iron mask, obsidian lamellar armor with restrained ribbons of dried red enamel and a tattered long mantle curving gently toward bottom left. Graphite black, bone edge lighting, charcoal bruised red, vivid controlled contrast, crisp entire silhouette in frame. A few dark smoke wisps attached to the feet and hem only, no floor or background, genuinely transparent background. Original figure not any existing franchise character. No weapon necessary, no smoke over the face, no text, no marks or UI.
-
-> Use case: stylized-concept. Isolated transparent-background full-body editorial illustration. Original veteran black-armored commander in a heavy weathered cloth mantle with selective muted rust-red material, a pale sharp face seen in three-quarter, one arm holding a rolled battle chart at the side. Front three-quarter pose, off-axis profile toward left, tall sculptural silhouette, elegant medieval fantasy visual storytelling, realistic textured metal, India ink shadow from mild dramatic lighting, all edges and complete boots inside artwork. Little attached dry-brush smoke near feet only, no background. No text, no heraldic marks, no interface, no existing game character.
-
-</details>
 
 ## Разбор записи матча
 
