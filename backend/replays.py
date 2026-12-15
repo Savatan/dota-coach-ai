@@ -121,6 +121,7 @@ def load_replay(source: Export, match_id: str) -> "Replay":
         elif key == "hero_states.item":
             if isinstance(value.get("tick"), int):
                 replay.frames[value["tick"]] = value
+                replay.regular_frames[value["tick"]] = value
         elif key == "combat_events.item":
             if isinstance(value.get("tick"), int):
                 event = event_projection(value)
@@ -140,6 +141,9 @@ def load_replay(source: Export, match_id: str) -> "Replay":
                     replay.frames[frame["tick"]] = {"tick": frame["tick"], "replay_time_seconds": frame.get("replay_time_seconds"), "heroes": heroes}
         elif key == "target_player":
             replay.preferred_player = (value or {}).get("player_id")
+            role = (value or {}).get("role")
+            if type(role) is int and 1 <= role <= 5:
+                replay.preferred_role = role
         elif key != "match_id":
             replay.info[key] = value
     replay.frame_ticks = sorted(replay.frames)
@@ -156,6 +160,8 @@ class Replay:
     def __init__(self, match_id: str):
         self.info = {"match_id": match_id, "schema_version": 1}
         self.preferred_player = None
+        self.preferred_role = None
+        self.regular_frames: dict[int, dict] = {}
         self.roster: list[dict] = []
         self.players: dict[int, dict] = {}
         self.deaths: list[dict] = []

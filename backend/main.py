@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .analysis import checkpoint_observations
+from .dota_brain.decision_evaluator import analyze
 from .media import VIDEO_TYPES, ClipStore
 from .import_replay import ReplayImporter
 from .replays import ReplayStore
@@ -111,6 +112,12 @@ def create_app(storage: Path | None = None, serve_frontend: bool = True, render_
         clip = clips.for_tick(match_id, player_id, item["tick"], item["start_tick"], item["end_tick"])
         return {**item, "video": clip.public() if clip else None, "observations": checkpoint_observations(item),
                 "render_enabled": render_runner is not None}
+
+    @app.get(player_path + "/episodes/{episode_id}/analysis")
+    def episode_analysis(match_id: str, player_id: int, episode_id: str,
+                         role: Annotated[int | None, Query(ge=1, le=5)] = None,
+                         include_context: bool = False):
+        return analyze(read_replay(match_id), player_id, episode_id, role, include_context)
 
     @app.get(player_path + "/state")
     def state(match_id: str, player_id: int, tick: Annotated[int, Query(ge=0)]):

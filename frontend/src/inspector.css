@@ -104,6 +104,12 @@
 .lesson-controls .jump-button { padding: 8px 12px; font-size: 12px; }
 .lesson-controls span { color: var(--muted); font-size: 12px; margin-left: auto; }
 .checkpoint { margin-top: 14px; }
+.brain-fact { display: flex; align-items: baseline; gap: 10px; margin: 5px 0; }
+.brain-fact > :first-child { min-width: 62px; font-variant-numeric: tabular-nums; }
+.brain-rule { margin-top: 12px; padding-top: 10px; border-top: 1px solid #ffffff1a; }
+.brain-muted { color: var(--muted); margin-top: 4px; }
+.brain summary { color: #ecc4b7; cursor: pointer; margin-top: 12px; }
+.brain-go { padding: 8px 12px; font-size: 13px; white-space: normal; margin-bottom: 6px; }
 .checkpoint .panel-heading { flex-wrap: wrap; }
 .checkpoint-notes { padding: 12px 14px; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
 .checkpoint-hits { display: flex; gap: 5px 18px; flex-wrap: wrap; margin-top: 7px; }

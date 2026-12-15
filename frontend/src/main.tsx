@@ -5,6 +5,7 @@ import {
   type ActionState, type CombatEvent, type Episode, type EpisodeSummary, type Frame, type Match, type MatchDetail, type Player, type SelectablePlayer,
 } from './replay';
 import { useLesson } from './useLesson';
+import { BrainPanel, type Analysis } from './BrainPanel';
 import { RenderControls } from './RenderControls';
 import './styles.css';
 import './inspector.css';
@@ -182,7 +183,7 @@ function ReplayInspector() {
                 <time>{clock(match.data.last_tick * match.data.tick_interval_seconds)}</time>
               </div> : null}
             </aside>
-            {detail.data && player && playerPath ? <EpisodeView key={`${scope}/${detail.data.id}`} episode={detail.data} player={player} playerPath={playerPath} tickInterval={match.data?.tick_interval_seconds} refreshVideo={() => setDetailRefresh(value => value + 1)} markers={episodes.data ?? []} selectEpisode={id => scope && setSelection({ scope, id })} />
+            {detail.data && player && playerPath ? <EpisodeView key={`${scope}/${detail.data.id}`} role={role} episode={detail.data} player={player} playerPath={playerPath} tickInterval={match.data?.tick_interval_seconds} refreshVideo={() => setDetailRefresh(value => value + 1)} markers={episodes.data ?? []} selectEpisode={id => scope && setSelection({ scope, id })} />
               : <section className="video-panel empty-detail">
                   <div className="panel-heading"><h3>Оригинальное видео</h3></div>
                   <div className="video-placeholder" role="status">
@@ -210,7 +211,8 @@ function ReplayInspector() {
 
 const playerTeams = [[2, 'Radiant'], [3, 'Dire'], [0, 'Команда неизвестна']] as const;
 
-function EpisodeView({ episode, player, playerPath, tickInterval, refreshVideo, markers, selectEpisode }: {
+function EpisodeView({ episode, player, playerPath, role, tickInterval, refreshVideo, markers, selectEpisode }: {
+  role: string;
   episode: Episode; player: SelectablePlayer; playerPath: string; tickInterval?: number | null; refreshVideo: () => void;
   markers: EpisodeSummary[]; selectEpisode: (id: string) => void;
 }) {
@@ -227,6 +229,7 @@ function EpisodeView({ episode, player, playerPath, tickInterval, refreshVideo, 
   const observed = uncalibrated || outside ? null : observedCount(episode.events, tick);
   const latestHP = healthUpdate(episode.events, observed, frame, player.player_id, player.hero);
   const reached = observed != null && tick >= episode.tick;
+  const analysis = useApi<Analysis>(reached ? `${playerPath}/episodes/${episode.id}/analysis${role ? '?role=' + role : ''}` : null);
   const finished = lesson && seconds != null && Math.abs(seconds - lesson.end) < 0.00001;
   const atStart = lesson && seconds != null && seconds <= lesson.start + 0.00001;
   const playLabel = playing ? 'Пауза' : finished ? 'Сначала' : outside || atStart || seconds == null ? 'Смотреть эпизод' : 'Продолжить';
@@ -278,6 +281,10 @@ function EpisodeView({ episode, player, playerPath, tickInterval, refreshVideo, 
       </div>
       {!frame?.hero && <p className="helper">На выбранном тике состояние героя не записано.</p>}
       {reached && <Checkpoint episode={episode} hero={player.hero} />}
+      {reached && (analysis.data ? <BrainPanel report={analysis.data} start={start} end={end} jump={point => {
+        seek(point);
+        document.getElementById('video-title')?.scrollIntoView({ block: 'center' });
+      }} /> : <p className="helper" role="status">{analysis.error ?? 'DotaBrain проверяет эпизод…'}</p>)}
       <div className="detail-grid"><CombatLog episode={episode} observed={observed} /><div className="context-panels"><Distances frame={frame} /><ActionReadout playerPath={playerPath} frame={frame} hero={player.hero} /></div></div>
     </section>
   </div>;
