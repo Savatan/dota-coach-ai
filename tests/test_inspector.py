@@ -1,10 +1,12 @@
 import json
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.import_replay import ReplayImporter, SOURCE2_HEADER
 from backend.main import create_app
+from backend.sync_video import register
 
 
 MATCH = "/api/matches/42"
@@ -178,6 +180,70 @@ def test_bad_calibration_and_path_are_never_served(client, storage):
     assert client.get(DEATH).json()["video"] is None
     assert client.get("/api/videos/escape").status_code == 404
     assert client.get("/api/videos/bad").status_code == 404
+
+
+def test_observations_end_at_checkpoint_and_keep_reincarnation_distinct(client, storage):
+    path = storage / "inspector.json"
+    data = json.loads(path.read_text())
+    data["combat_events"].extend([
+        {"kind": "damage", "tick": 601, "target": {"player_id": 0}, "damage_amount": 999},
+        {"kind": "damage", "tick": 599, "target": {"player_id": 0}, "damage_amount": None},
+    ])
+    data["hero_states"].remove(frame(150, 100))
+    write_json(path, data)
+    episode = client.get(DEATH).json()
+    assert episode["initial_frame"]["tick"] == 149
+    assert episode["kind"] == "reincarnation"
+    notes = episode["observations"]
+    assert all(150 <= t <= 600 for note in notes for t in note["evidence_ticks"])
+    text = " ".join(n["text"] for n in notes)
+    assert "25 → 0" in text and "Получено 25" in text and "отсутствует" in text
+    assert "Нанесено" not in text and "999" not in text
+    assert "ошиб" not in text.lower() and "видим" not in text.lower()
+
+
+def test_register_uses_replay_interval_and_prefers_full_window_to_shorter_clip(client, storage):
+    videos = storage / "videos"
+    (videos / "clip.mp4").write_bytes(b"012345")
+    write_json(videos / "clip.json", manifest())
+    (videos / "full.webm").write_bytes(b"range")
+    path = register(storage, "42", 0, "600-0", "full.webm", 25, 16.25, normal_speed=True)
+    assert path == videos / "full.json"
+    clip = client.get(DEATH).json()["video"]
+    assert clip["id"] == "full" and clip["start_game_time_seconds"] is None
+    assert clip["sync_points"] == [{"tick": 150, "video_seconds": 1.25}, {"tick": 600, "video_seconds": 16.25},
+                                   {"tick": 720, "video_seconds": 20.25}]
+    response = client.get(clip["url"], headers={"Range": "bytes=1-3"})
+    assert response.status_code == 206 and response.headers["content-type"] == "video/webm"
+    with pytest.raises(FileExistsError):
+        register(storage, "42", 0, "600-0", "full.webm", 25, 16.25, normal_speed=True)
+
+
+def test_register_requires_measured_bounds_or_explicit_normal_speed(storage):
+    (storage / "videos" / "obs.mp4").write_bytes(b"range")
+    args = (storage, "42", 0, "600-0", "obs.mp4", 20, 12)
+    for options in ({}, {"normal_speed": True}, {"start": 10, "end": 21}, {"start": 12, "end": 18}):
+        with pytest.raises(ValueError):
+            register(*args, **options)
+    path = register(*args, start=1.5, end=18.2)
+    assert [p["video_seconds"] for p in json.loads(path.read_text())["sync_points"]] == [1.5, 12, 18.2]
+
+
+def test_local_storm_checkpoint_when_export_is_available():
+    storage = Path(__file__).resolve().parents[1] / "storage"
+    if not (storage / "match-9138984779-situations.json").is_file():
+        pytest.skip("Optional local replay export is absent")
+    with TestClient(create_app(storage, serve_frontend=False)) as local:
+        item = local.get("/api/matches/9138984779/players/0/episodes/15658-4").json()
+    assert (item["start_tick"], item["tick"], item["end_tick"]) == (15208, 15658, 15808)
+    assert item["game_time_seconds"] == pytest.approx(250.13333)
+    assert item["replay_time_seconds"] == pytest.approx(521.933)
+    assert item["attacker_unit"] == "npc_dota_hero_nevermore"
+    hero = next(f["hero"] for f in item["frames"] if f["tick"] == item["tick"])
+    assert (hero["health"], round(hero["mana"]), hero["level"]) == (0, 373, 4)
+    assert item["initial_frame"]["tick"] == 15182
+    text = " ".join(n["text"] for n in item["observations"])
+    assert "33 → 0" in text and "Получено 602" in text and "Нанесено 821" in text
 
 
 def test_import_publishes_only_a_completed_new_match(client, storage, monkeypatch):

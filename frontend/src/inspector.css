@@ -100,6 +100,18 @@
 .jump-button:hover, .notice button:hover { background: #542f2e; border-color: #b6786f; }
 .jump-button[aria-pressed=true] { border-color: #de9487; background: #542f2e; }
 .jump-button:disabled { opacity: .6; cursor: default; }
+.lesson-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.lesson-controls .jump-button { padding: 8px 12px; font-size: 12px; }
+.lesson-controls span { color: var(--muted); font-size: 12px; margin-left: auto; }
+.checkpoint { margin-top: 14px; }
+.checkpoint .panel-heading { flex-wrap: wrap; }
+.checkpoint-notes { padding: 12px 14px; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.checkpoint-hits { display: flex; gap: 5px 18px; flex-wrap: wrap; margin-top: 7px; }
+.checkpoint-hits time { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.checkpoint-hits b { white-space: nowrap; margin-left: 4px; }
+.checkpoint-notes strong { color: #ecc4b7; }
+.checkpoint-notes ul { margin: 6px 0; color: var(--muted); list-style: none; padding: 0; }
+.checkpoint-notes li { display: inline; margin-right: .4em; }
 .telemetry { grid-area: 2 / 1 / 3 / -1; min-width: 0; margin-top: 12px; scroll-margin-top: 15px; }
 .stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .stat { position: relative; min-height: 78px; display: grid; align-content: center; gap: 4px; padding: 10px 12px 13px; border: 1px solid var(--line); background: var(--surface); }
@@ -184,6 +196,9 @@
 .film-mark { color: #e4ab96; }
 .video-options { margin-top: 10px; }
 .video-options .jump-button { font-size: 12px; padding: 8px 12px; }
+.render-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.render-controls .jump-button { padding: 8px 12px; font-size: 12px; }
+.render-controls span { flex: 1 1 210px; font-size: 12px; line-height: 1.5; color: var(--muted); }
 .scrubber { flex-wrap: wrap; }
 .tick-track { min-width: 85px; }
 .tick-track input { cursor: pointer; }

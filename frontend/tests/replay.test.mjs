@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actionName, interpolate, repeatBounds } from '../src/replay.ts';
+import { actionName, frameAt, healthUpdate, interpolate, lessonWindow, observedCount, playbackStop, repeatBounds } from '../src/replay.ts';
 import { reverseTransition, transitionKind } from '../src/navigation.ts';
 
 const clip = {
@@ -50,4 +50,51 @@ test('engine class names are readable without the repeated hero name', () => {
   assert.equal(actionName('CDOTA_Ability_SkeletonKing_HellfireBlast', 'npc_dota_hero_skeleton_king'), 'Hellfire Blast');
   assert.equal(actionName('CDOTA_Item_PhaseBoots', 'npc_dota_hero_skeleton_king'), 'Phase Boots');
   assert.equal(actionName(null, null), '—');
+});
+
+test('lesson maps both ways with unequal segment speeds and a nonzero video offset', () => {
+  const episode = { video: clip, start_tick: 150, tick: 200, end_tick: 300, game_time_seconds: 900 };
+  assert.deepEqual(lessonWindow(episode, 12), { start: 2, checkpoint: 3, end: 8, partial: false });
+  assert.equal(interpolate(clip.sync_points, 2, 'video_seconds', 'tick'), 150);
+  assert.equal(interpolate(clip.sync_points, 0, 'video_seconds', 'tick'), null);
+  assert.equal(lessonWindow({ ...episode, video: null }, 12), null);
+  assert.equal(lessonWindow({ ...episode, start_tick: null }, 12), null);
+  assert.equal(lessonWindow(episode, 2.99), null);
+  assert.deepEqual(lessonWindow({ ...episode, start_tick: 0 }, 7), { start: 1, checkpoint: 3, end: 7, partial: true });
+});
+
+test('pause once on crossing, resume through the aftermath, then stop or replay', () => {
+  const lesson = { start: 1, checkpoint: 16, end: 21 };
+  assert.equal(playbackStop(lesson, 1, 15.999), null);
+  assert.equal(playbackStop(lesson, 15.99, 16), 16);
+  assert.equal(playbackStop(lesson, 15.99, 21.3), 16);
+  assert.equal(playbackStop(lesson, 16, 16.03), null);
+  assert.equal(playbackStop(lesson, 16, 21.1), 21);
+  assert.equal(playbackStop(lesson, 21, 1), null);
+  assert.equal(playbackStop(lesson, 1, 16.25), 16);
+});
+
+test('scrubbing never exposes a future snapshot or event, including equal-tick events', () => {
+  const episode = { initial_frame: { tick: 90 }, frames: [{ tick: 110 }, { tick: 200 }] };
+  assert.equal(frameAt(episode, 89, 1 / 30), null);
+  assert.equal(frameAt(episode, 100, 1 / 30).tick, 90);
+  assert.equal(frameAt(episode, 110, null).tick, 110);
+  assert.equal(frameAt(episode, 170, 1 / 30).tick, 110);
+  assert.equal(frameAt(episode, 171, 1 / 30), null);
+  const events = [110, 125, 125, 126].map(tick => ({ tick }));
+  assert.deepEqual([109, 110, 125, 126, 124].map(t => observedCount(events, t)), [0, 1, 3, 4, 1]);
+});
+
+test('health uses the latest observed hit on the actual hero between snapshots', () => {
+  const frame = { tick: 18272, hero: { health: 67 } };
+  const target = { player_id: 9, unit: 'npc_dota_hero_monkey_king', is_illusion: false };
+  const hit = { tick: 18288, kind: 'damage', target };
+  const events = [{ ...hit, tick: 18286, target_health: 19 }, { ...hit, target_health: 6 },
+    { ...hit, target_health: 0 }, { ...hit, target: { ...target, is_illusion: true }, target_health: 40 }];
+  const at = tick => healthUpdate(events, observedCount(events, tick), frame, 9, target.unit);
+  assert.equal(at(18285), null);
+  assert.equal(at(18287).health, 19);
+  assert.equal(at(18288).health, 0);
+  assert.equal(healthUpdate(events, 4, { ...frame, tick: 18288 }, 9, target.unit), null);
+  assert.equal(healthUpdate(events, null, frame, 9, target.unit), null);
 });

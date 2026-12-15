@@ -69,9 +69,16 @@ class ClipStore:
                 continue
         return clips
 
-    def for_tick(self, match_id: str, player_id: int, tick: int) -> Clip | None:
+    def for_tick(self, match_id: str, player_id: int, tick: int,
+                 start: int | None = None, end: int | None = None) -> Clip | None:
         suitable = [clip for clip in self.clips() if clip.metadata.match_id == match_id and clip.metadata.player_id == player_id and clip.metadata.start_tick <= tick <= clip.metadata.end_tick]
-        return min(suitable, key=lambda clip: (clip.metadata.end_tick - clip.metadata.start_tick, clip.id), default=None)
+
+        def rank(clip: Clip):
+            meta = clip.metadata
+            overlap = 0 if start is None or end is None else min(end, meta.end_tick) - max(start, meta.start_tick)
+            return -overlap, meta.end_tick - meta.start_tick, clip.id
+
+        return min(suitable, key=rank, default=None)
 
     def by_id(self, clip_id: str) -> Clip:
         clip = next((entry for entry in self.clips() if entry.id == clip_id), None)

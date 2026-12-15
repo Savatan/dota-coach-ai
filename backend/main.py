@@ -1,5 +1,7 @@
+import asyncio
 import os
 import re
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
@@ -10,6 +12,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from .analysis import checkpoint_observations
 from .media import VIDEO_TYPES, ClipStore
 from .import_replay import ReplayImporter
 from .replays import ReplayStore
@@ -39,16 +42,31 @@ class FrontendFiles(StaticFiles):
         return response
 
 
-def create_app(storage: Path | None = None, serve_frontend: bool = True) -> FastAPI:
+def create_app(storage: Path | None = None, serve_frontend: bool = True, render_runner=None) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app):
+        try:
+            yield
+        finally:
+            if hasattr(app.state, "render_jobs"):
+                await asyncio.to_thread(app.state.render_jobs.shutdown)
+
+    local_install = storage is None
     storage = storage.resolve() if storage is not None else ROOT / "storage"
-    app = FastAPI(title="DotaCoach Replay Inspector")
+    app = FastAPI(title="DotaCoach Replay Inspector", lifespan=lifespan)
     origins = [origin.strip() for origin in os.getenv("DOTA_COACH_CORS_ORIGINS", "").split(",") if origin.strip()]
     if origins:
         app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "HEAD", "POST"],
                            allow_headers=["Content-Type", "Range"], expose_headers=["Accept-Ranges", "Content-Range"])
     replays = ReplayStore(storage)
     clips = ClipStore(storage / "videos")
-    importer = ReplayImporter(replays, ROOT / "replay-parser")
+    if local_install and render_runner is None and os.name == "nt" and os.getenv("DOTACOACH_RENDER") == "1" and not os.getenv("RENDER"):
+        from .replay_engine.worker import Worker
+        render_runner = Worker(replays)
+    if render_runner is not None:
+        from .replay_engine.jobs import add_routes
+        add_routes(app, replays, render_runner)
+    importer = ReplayImporter(replays, ROOT / "replay-parser", keep_demo=render_runner is not None)
 
     @app.exception_handler(LookupError)
     async def handle_missing(_request, exc: LookupError):
@@ -90,8 +108,9 @@ def create_app(storage: Path | None = None, serve_frontend: bool = True) -> Fast
     @app.get(player_path + "/episodes/{episode_id}")
     def episode(match_id: str, player_id: int, episode_id: str):
         item = read_replay(match_id).episode(player_id, episode_id)
-        clip = clips.for_tick(match_id, player_id, item["tick"])
-        return {**item, "video": clip.public() if clip else None}
+        clip = clips.for_tick(match_id, player_id, item["tick"], item["start_tick"], item["end_tick"])
+        return {**item, "video": clip.public() if clip else None, "observations": checkpoint_observations(item),
+                "render_enabled": render_runner is not None}
 
     @app.get(player_path + "/state")
     def state(match_id: str, player_id: int, tick: Annotated[int, Query(ge=0)]):

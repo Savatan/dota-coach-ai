@@ -1,6 +1,7 @@
 param(
     [switch]$Setup,
     [switch]$Test,
+    [switch]$RenderVideo,
     [ValidateRange(1, 65535)][int]$Port = 8000
 )
 
@@ -9,6 +10,7 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 $venvPython = Join-Path $projectRoot '.venv/Scripts/python.exe'
 $frontend = Join-Path $projectRoot 'frontend'
 $previousGoCache = $env:GOCACHE
+$previousRender = $env:DOTACOACH_RENDER
 
 Push-Location -LiteralPath $projectRoot
 try {
@@ -39,7 +41,7 @@ try {
     }
     if (!(Test-Path -LiteralPath $venvPython)) { throw 'Run scripts/inspector.ps1 -Setup first.' }
     if ($Test) {
-        & $venvPython -m pytest -q tests/test_inspector.py
+        & $venvPython -m pytest -q tests
         exit $LASTEXITCODE
     }
     if (!(Test-Path -LiteralPath (Join-Path $frontend 'dist/index.html'))) {
@@ -48,10 +50,19 @@ try {
     if (!$env:GOCACHE) {
         $env:GOCACHE = Join-Path ([IO.Path]::GetTempPath()) 'dota-coach-ai-go-build'
     }
+    if ($RenderVideo) {
+        & $venvPython -c "import imageio_ffmpeg, websocket, PIL, winrt.windows.media.ocr"
+        if ($LASTEXITCODE -ne 0) {
+            & $venvPython -m pip install -r backend/requirements-render.txt
+            if ($LASTEXITCODE -ne 0) { throw 'Replay Engine setup failed.' }
+        }
+        $env:DOTACOACH_RENDER = '1'
+    }
     Write-Host "Replay Inspector  http://127.0.0.1:$Port/"
     & $venvPython -m uvicorn backend.main:app --host 127.0.0.1 --port $Port
     exit $LASTEXITCODE
 } finally {
     $env:GOCACHE = $previousGoCache
+    $env:DOTACOACH_RENDER = $previousRender
     Pop-Location
 }

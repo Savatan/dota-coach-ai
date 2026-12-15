@@ -15,10 +15,11 @@ SOURCE2_HEADER = b"PBDEMS2\0"
 
 
 class ReplayImporter:
-    def __init__(self, replays: ReplayStore, parser_dir: Path):
+    def __init__(self, replays: ReplayStore, parser_dir: Path, keep_demo=False):
         self.replays = replays
         self.parser_dir = parser_dir
         self.lock = asyncio.Lock()
+        self.keep_demo = keep_demo
 
     async def accept(self, request: Request) -> dict:
         if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/octet-stream":
@@ -48,6 +49,13 @@ class ReplayImporter:
                     stat = export.stat()
                     match_id = export_header(Export(export, stat.st_size, stat.st_mtime_ns))["match_id"]
                     existing = match_id in self.replays.catalog()
+                    if self.keep_demo:
+                        originals = self.replays.storage / "demos"
+                        originals.mkdir(exist_ok=True)
+                        try:
+                            (originals / f"{match_id}.dem").hardlink_to(replay)
+                        except FileExistsError:
+                            pass
                     if not existing:
                         destination = self.replays.storage / f"match-{match_id}.json"
                         try:

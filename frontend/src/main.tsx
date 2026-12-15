@@ -1,9 +1,11 @@
 import { memo, StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  actionName, clock, displayName, episodeName, interpolate, numbers, repeatBounds,
+  actionName, clock, displayName, episodeName, frameAt, healthUpdate, numbers, observedCount,
   type ActionState, type CombatEvent, type Episode, type EpisodeSummary, type Frame, type Match, type MatchDetail, type Player, type SelectablePlayer,
 } from './replay';
+import { useLesson } from './useLesson';
+import { RenderControls } from './RenderControls';
 import './styles.css';
 import './inspector.css';
 import { PageTitle, roles, SiteFooter, SiteHeader } from './site';
@@ -199,7 +201,7 @@ function ReplayInspector() {
             </a>)}
           </div> : <p className="helper">{matches.loading ? 'Загрузка архива…' : 'В архиве пока нет матчей.'}</p>}
         </section>}
-        <details className="setup" id="video-setup" open={location.hash === '#video-setup' || undefined}><summary>Как подключить оригинальное видео</summary><p>Запишите нужный фрагмент из оригинального реплея в клиенте Dota 2. Поместите MP4 или WebM и JSON с точками синхронизации в <code>storage/videos</code>. Укажите ID матча, ID игрока и соответствия между тиками реплея и секундами видео. После этого снова откройте эпизод. Полный пример есть в README проекта.</p></details>
+        <details className="setup" id="video-setup" open={location.hash === '#video-setup' || undefined}><summary>Как подключить оригинальное видео</summary><p>В OBS запишите реплей Dota 2 на скорости 1× без пауз. Оставьте больше 15 секунд до события и 5 секунд после. Сохраните MP4 или WebM в <code>storage/videos</code>. Измерьте длительность файла и секунду события в нём. Создайте манифест командой <code>python -m backend.sync_video</code> по инструкции в README и нажмите «Проверить видео».</p></details>
       </div>
     </main>
     <SiteFooter />
@@ -212,78 +214,27 @@ function EpisodeView({ episode, player, playerPath, tickInterval, refreshVideo, 
   episode: Episode; player: SelectablePlayer; playerPath: string; tickInterval?: number | null; refreshVideo: () => void;
   markers: EpisodeSummary[]; selectEpisode: (id: string) => void;
 }) {
-  const [tick, setTick] = useState(episode.tick);
-  const [videoSeconds, setVideoSeconds] = useState<number | null>(null);
-  const [videoError, setVideoError] = useState(false);
-  const [followingVideo, setFollowingVideo] = useState(false);
-  const [duration, setDuration] = useState<number | null>(null);
-  const [repeat, setRepeat] = useState(false);
-  const element = useRef<HTMLVideoElement>(null);
+  const { element, clip, lesson, playing, looping, toggleLoop, videoError, blocked, seek, toggle, tick: currentTick, seconds } = useLesson(episode);
   const start = episode.start_tick ?? episode.tick;
   const end = episode.end_tick ?? episode.tick;
-  const targetFrame = episode.frames.findLast(frame => frame.tick <= tick);
+  const tick = currentTick ?? start;
   const outside = tick < start || tick > end;
-  const clip = videoError ? null : episode.video;
-  const uncalibrated = followingVideo && videoSeconds != null && clip != null && interpolate(clip.sync_points, videoSeconds, 'video_seconds', 'tick') == null;
-  const frameRequest = useApi<{ frame: Frame | null }>(outside && !uncalibrated ? `${playerPath}/state?tick=${tick}` : null);
-  const recent = targetFrame && (targetFrame.tick === tick || (tickInterval != null && (tick - targetFrame.tick) * tickInterval <= 2));
-  const frame = uncalibrated ? null : outside ? frameRequest.data?.frame ?? null : recent ? targetFrame : null;
-  const bounds = clip && repeatBounds(clip, start, end, duration);
+  const uncalibrated = currentTick == null;
+  const frameRequest = useApi<{ frame: Frame | null }>(outside && !uncalibrated && !playing ? `${playerPath}/state?tick=${tick}` : null);
+  const frame = uncalibrated ? null : outside ? frameRequest.data?.frame ?? null : frameAt(episode, tick, tickInterval);
   const timelineMarks = markers.filter(marker => marker.tick >= start && marker.tick <= end);
-  const requestedVideoTime = clip && interpolate(clip.sync_points, tick, 'tick', 'video_seconds');
   const replaySeconds = uncalibrated ? null : tickInterval != null ? tick * tickInterval : episode.tick === tick ? episode.replay_time_seconds : frame?.replay_time_seconds;
-
-  function seek(targetTick: number) {
-    setTick(targetTick);
-    const seconds = clip && interpolate(clip.sync_points, targetTick, 'tick', 'video_seconds');
-    const video = element.current;
-    if (seconds != null && video && video.readyState >= 1 && seconds <= video.duration) {
-      if (bounds && (seconds < bounds.start || seconds > bounds.end)) setRepeat(false);
-      video.currentTime = seconds;
-      setVideoSeconds(seconds);
-      setFollowingVideo(true);
-    } else if (video) {
-      video.pause();
-      setRepeat(false);
-      setFollowingVideo(false);
-    }
-  }
-
-  function videoChanged(exact = false) {
-    const video = element.current;
-    if (!video || !clip) return;
-    const seconds = video.currentTime;
-    if (repeat && bounds && !video.paused && seconds >= bounds.end) {
-      video.currentTime = bounds.start;
-      return;
-    }
-    setVideoSeconds(seconds);
-    setFollowingVideo(true);
-    const mapped = interpolate(clip.sync_points, seconds, 'video_seconds', 'tick');
-    if (mapped != null) setTick(previous => {
-      const next = Math.floor(mapped + 0.0001);
-      return exact || Math.abs(next - previous) >= 3 || previous === episode.tick ? next : previous;
-    });
-  }
-
-  function toggleRepeat() {
-    const video = element.current;
-    if (!video || !bounds) return;
-    if (repeat) { setRepeat(false); return; }
-    video.currentTime = bounds.start;
-    setRepeat(true);
-    void video.play().catch(() => setRepeat(false));
-  }
+  const observed = uncalibrated || outside ? null : observedCount(episode.events, tick);
+  const latestHP = healthUpdate(episode.events, observed, frame, player.player_id, player.hero);
+  const reached = observed != null && tick >= episode.tick;
+  const finished = lesson && seconds != null && Math.abs(seconds - lesson.end) < 0.00001;
+  const atStart = lesson && seconds != null && seconds <= lesson.start + 0.00001;
+  const playLabel = playing ? 'Пауза' : finished ? 'Сначала' : outside || atStart || seconds == null ? 'Смотреть эпизод' : 'Продолжить';
 
   return <div className="episode-detail">
     <section className="video-panel episode-content-reveal" aria-labelledby="video-title">
       <div className="panel-heading"><h3 id="video-title">Оригинальное видео</h3><span className={`status-pill ${episode.video && !videoError ? 'available' : ''}`}><i />{episode.video && !videoError ? 'Видео подключено' : 'Нет видео'}</span></div>
-      {clip ? <video ref={element} src={apiUrl(clip.url)} preload="metadata" controls playsInline onLoadedMetadata={event => { setDuration(event.currentTarget.duration); seek(tick); }} onTimeUpdate={() => videoChanged()} onSeeked={() => videoChanged(true)} onError={() => setVideoError(true)} onEnded={event => {
-        if (!repeat || !bounds) return;
-        const video = event.currentTarget;
-        video.currentTime = bounds.start;
-        void video.play().catch(() => setRepeat(false));
-      }} />
+      {clip ? <video ref={element} src={apiUrl(clip.url)} preload="metadata" controls playsInline />
         : <div className="video-placeholder">
           <div className="video-backdrop" aria-hidden="true"><HeroArtwork hero={player.hero} /></div>
           <div className="film-mark" aria-hidden="true">
@@ -291,8 +242,9 @@ function EpisodeView({ episode, player, playerPath, tickInterval, refreshVideo, 
               <path d="M4 6h24v20H4zM4 11h24M9 6l3 5m5-5 3 5M14 15v7l6-3.5z" />
             </svg>
           </div><strong>{videoError ? 'Видео не удалось воспроизвести' : 'Видео не привязано'}</strong><p>{videoError ? 'Проверьте файл и его кодек.' : 'Эпизод доступен по данным реплея.'}</p><div className="video-options"><a href="#video-setup" onClick={() => document.querySelector<HTMLDetailsElement>('#video-setup')?.setAttribute('open', '')}>Как подключить видео ↗</a><button type="button" className="jump-button" onClick={refreshVideo}>Проверить видео</button></div></div>}
+      {episode.render_enabled && !clip && <RenderControls path={`${playerPath}/episodes/${episode.id}`} refresh={refreshVideo} />}
       <div className="timeline">
-        <div className="clock-line"><div><span>Игровое время события</span><strong>{clock(episode.game_time_seconds, true)}</strong></div><div><span>Время реплея</span><strong>{clock(replaySeconds, true)}</strong></div><div><span>Время видео</span><strong>{clock(followingVideo && clip ? videoSeconds : null, true)}</strong></div></div>
+        <div className="clock-line"><div><span>Игровое время события</span><strong>{clock(episode.game_time_seconds, true)}</strong></div><div><span>Время реплея</span><strong>{clock(replaySeconds, true)}</strong></div><div><span>Время видео</span><strong>{clock(seconds, true)}</strong></div></div>
         <div className="scrubber">
           <label htmlFor="replay-tick">Тик <b>{uncalibrated ? '—' : numbers.format(tick)}</b></label>
           <div className="tick-track">
@@ -300,28 +252,39 @@ function EpisodeView({ episode, player, playerPath, tickInterval, refreshVideo, 
             <input id="replay-tick" aria-label="Тик реплея" type="range" min={start} max={end} value={Math.min(end, Math.max(start, tick))} disabled={start === end} onChange={event => seek(Number(event.target.value))} />
           </div>
           <button type="button" className="jump-button" onClick={() => seek(episode.tick)}>К событию</button>
-          {clip && <button type="button" className="jump-button" disabled={!bounds} aria-pressed={repeat && Boolean(bounds)} onClick={toggleRepeat}>Повтор</button>}
         </div>
-        {uncalibrated && <p className="helper">Текущая позиция видео за пределами отмеченных точек синхронизации.</p>}
-        {clip && duration != null && !followingVideo && (requestedVideoTime == null || requestedVideoTime > duration) && <p className="helper">Выбранный тик вне привязанного видео. Отображается телеметрия реплея.</p>}
+        {clip && lesson && <div className="lesson-controls">
+          <button type="button" className="jump-button" onClick={() => toggle()}>{playLabel}</button>
+          <button type="button" className="jump-button" onClick={() => toggle(true)}>Повтор</button>
+          <button type="button" className="jump-button" aria-pressed={looping} onClick={toggleLoop}>По кругу</button>
+          <span role="status">{looping ? 'Без автопаузы' : finished ? 'Конец эпизода' : reached && !playing && tick === episode.tick
+            ? 'Контрольная точка · разбор ниже' : lesson.partial ? 'Запись покрывает часть эпизода' : !tickInterval ? 'Пауза на событии'
+            : `−${Math.round((episode.tick - start) * tickInterval)} с · пауза · +${Math.round((end - episode.tick) * tickInterval)} с`}</span>
+        </div>}
+        {blocked && <p className="helper" role="alert">Браузер не запустил видео. Нажмите кнопку воспроизведения в плеере.</p>}
+        {clip && !lesson && (seconds != null || !uncalibrated) && <p className="helper">Не удалось сопоставить окно с файлом. Проверьте длительность и точки синхронизации.</p>}
+        {outside && playing && <p className="helper">За границами эпизода поставьте видео на паузу, чтобы загрузить снимок.</p>}
+        {uncalibrated && seconds != null && <p className="helper">Текущая позиция видео за пределами отмеченных точек синхронизации.</p>}
+        {clip && lesson && seconds == null && !uncalibrated && <p className="helper">Выбранный тик вне привязанного видео. Отображается телеметрия реплея.</p>}
         {episode.kind === 'death_reincarnation_unknown' && <p className="helper">В этой записи тип воскрешения не подтверждён.</p>}
       </div>
     </section>
     <section className="telemetry episode-content-reveal" id="telemetry">
-      <div className="section-heading compact"><div><div className="eyebrow"><i /> ТЕЛЕМЕТРИЯ</div><h2>{displayName(player.hero)}</h2></div><span className="secondary">{frame ? `Снимок · тик ${numbers.format(frame.tick)}` : 'Снимок недоступен'}</span></div>
+      <div className="section-heading compact"><div><div className="eyebrow"><i /> ТЕЛЕМЕТРИЯ</div><h2>{displayName(player.hero)}</h2></div><span className="secondary">{frame ? `Снимок · тик ${numbers.format(frame.tick)}${latestHP ? ` · HP по журналу · тик ${numbers.format(latestHP.tick)}` : ''}` : 'Снимок недоступен'}</span></div>
       <div className="stat-grid">
-        <Stat label="Здоровье" className="health" value={frame?.hero?.health} max={frame?.hero?.max_health} />
+        <Stat label="Здоровье" className="health" value={latestHP?.health ?? frame?.hero?.health} max={frame?.hero?.max_health} />
         <Stat label="Мана" className="mana" value={frame?.hero?.mana} />
         <Stat label="Уровень" className="level" value={frame?.hero?.level} />
       </div>
       {!frame?.hero && <p className="helper">На выбранном тике состояние героя не записано.</p>}
-      <div className="detail-grid"><CombatLog episode={episode} /><div className="context-panels"><Distances frame={frame} /><ActionReadout playerPath={playerPath} frame={frame} hero={player.hero} /></div></div>
+      {reached && <Checkpoint episode={episode} hero={player.hero} />}
+      <div className="detail-grid"><CombatLog episode={episode} observed={observed} /><div className="context-panels"><Distances frame={frame} /><ActionReadout playerPath={playerPath} frame={frame} hero={player.hero} /></div></div>
     </section>
   </div>;
 }
 
 const decimals = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
-function ActionReadout({ playerPath, frame, hero }: { playerPath: string; frame: Frame | null; hero: string | null }) {
+const ActionReadout = memo(function ActionReadout({ playerPath, frame, hero }: { playerPath: string; frame: Frame | null; hero: string | null }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<ActionState['kind']>('ability');
   const actions = useApi<{ actions: ActionState[] }>(open && frame?.hero ? `${playerPath}/actions?tick=${frame.tick}` : null);
@@ -337,38 +300,65 @@ function ActionReadout({ playerPath, frame, hero }: { playerPath: string; frame:
       </div>)}
     </div>)}
   </details>;
-}
+});
 
 function Stat({ label, value, max, className }: { label: string; value?: number | null; max?: number | null; className: string }) {
   const percent = value != null && max != null && max > 0 ? Math.max(0, Math.min(100, 100 * value / max)) : null;
   return <div className={`stat ${className}`}><span>{label}</span><strong key={value}>{value == null ? '—' : numbers.format(value)}{max != null && <small> / {numbers.format(max)}</small>}</strong>{percent != null && <div className="stat-track"><i style={{ width: `${percent}%` }} /></div>}</div>;
 }
 
+const Checkpoint = memo(function Checkpoint({ episode, hero }: { episode: Episode; hero: string | null }) {
+  const events = episode.events.slice(0, observedCount(episode.events, episode.tick));
+  const actions = new Set(events.filter(e => (e.kind === 'item_use' || e.kind === 'ability_cast') &&
+    e.source?.player_id === episode.player_id && e.name).map(e => actionName(e.name, hero)));
+  const incoming = events.filter(e => e.kind === 'damage' && e.target?.player_id === episode.player_id &&
+    e.damage_amount != null).slice(-3);
+  return <section className="detail-panel checkpoint" aria-label="Разбор эпизода">
+    <div className="panel-heading"><h3>Разбор эпизода</h3><span>До {clock(episode.game_time_seconds, true)} включительно · тик {episode.tick}</span></div>
+    <div className="checkpoint-notes">
+      <p><strong>{episode.kind === 'death_reincarnation_unknown' ? 'Смерть · воскрешение не подтверждено' : episodeName(episode.kind)}</strong>
+        {episode.attacker_unit && <> · Атакующий — {displayName(episode.attacker_unit)}</>}
+      </p>
+      {incoming.length > 0 && <div className="checkpoint-hits"><span>Последний входящий урон</span>
+        {incoming.map((e, index) => <div key={index} title={`Тик ${e.tick}`}>
+          <time>{clock(e.time_seconds, true)}</time> {displayName(e.source?.unit ?? e.damage_source)}
+          {e.name && <> · {actionName(e.name, e.source?.unit ?? null)}</>} <b className="incoming">{e.damage_amount} урона</b>
+        </div>)}
+      </div>}
+      {episode.observations?.length ? <ul>{episode.observations.map(note => <li key={note.text}
+        title={`Тики реплея · ${note.evidence_ticks.join(', ')}`}>{note.text}</li>)}</ul>
+        : <p>Недостаточно данных для подробного разбора.</p>}
+      {actions.size > 0 && <p>Герой использовал {Array.from(actions).join(', ')}.</p>}
+    </div>
+  </section>;
+});
+
 const eventLabels: Record<string, string> = { damage: 'Урон', ability_cast: 'Способность', ability_trigger: 'Срабатывание', item_use: 'Предмет', item_purchase: 'Покупка', buyback: 'Выкуп' };
-const CombatLog = memo(function CombatLog({ episode }: { episode: Episode }) {
+const CombatLog = memo(function CombatLog({ episode, observed }: { episode: Episode; observed: number | null }) {
+  const events = episode.events.slice(0, observed ?? 0).reverse();
   const [category, setCategory] = useState('damage');
   const [direction, setDirection] = useState('all');
   const [limit, setLimit] = useState(12);
   const directionOf = (event: CombatEvent) => event.source?.player_id === episode.player_id && event.target?.player_id === episode.player_id
     ? 'self' : event.source?.player_id === episode.player_id ? 'out' : 'in';
-  const relevant = episode.events.filter(event => category === 'damage' ? event.kind === 'damage' : category === 'ability' ? event.kind.startsWith('ability_') : event.kind.startsWith('item_') || event.kind === 'buyback');
+  const relevant = events.filter(event => category === 'damage' ? event.kind === 'damage' : category === 'ability' ? event.kind.startsWith('ability_') : event.kind.startsWith('item_') || event.kind === 'buyback');
   const filtered = category !== 'damage' || direction === 'all' ? relevant : relevant.filter(event => directionOf(event) === direction || directionOf(event) === 'self');
   function sum(selectedDirection: string) {
-    const amounts = episode.events.filter(event => event.kind === 'damage' && (directionOf(event) === selectedDirection || directionOf(event) === 'self') && event.damage_amount != null);
+    const amounts = events.filter(event => event.kind === 'damage' && (directionOf(event) === selectedDirection || directionOf(event) === 'self') && event.damage_amount != null);
     return amounts.length ? numbers.format(amounts.reduce((total, event) => total + (event.damage_amount ?? 0), 0)) : '—';
   }
   return <section className="detail-panel">
-    <div className="panel-heading"><h3>Боевые события</h3></div>
+    <div className="panel-heading"><h3>Боевые события</h3><span>Сначала последние</span></div>
     <div className="tab-bar" aria-label="Тип боевого события">{[['damage', 'Урон'], ['ability', 'Способности'], ['items', 'Предметы']].map(([value, name]) => <button type="button" key={value} aria-pressed={category === value} onClick={() => { setCategory(value); setLimit(12); }}>{name}</button>)}</div>
     {category === 'damage' && <div className="damage-filter" aria-label="Направление урона">
       <button type="button" aria-pressed={direction === 'all'} onClick={() => { setDirection('all'); setLimit(12); }}>Весь</button>
       <button type="button" aria-pressed={direction === 'in'} onClick={() => { setDirection('in'); setLimit(12); }}>Получено {sum('in')}</button>
       <button type="button" aria-pressed={direction === 'out'} onClick={() => { setDirection('out'); setLimit(12); }}>Нанесено {sum('out')}</button>
     </div>}
-    {!episode.has_event_telemetry ? <p className="helper">В выгрузке нет боевых событий, связанных с этим игроком.</p> : filtered.length === 0 ? <p className="helper">В этом окне события выбранного типа не записаны.</p> :
+    {observed == null ? <p className="helper">Журнал доступен в пределах окна эпизода.</p> : !episode.has_event_telemetry ? <p className="helper">В выгрузке нет боевых событий, связанных с этим игроком.</p> : filtered.length === 0 ? <p className="helper">До выбранного тика событий этого типа нет.</p> :
       <div className="combat-list" key={category + direction}>{filtered.slice(0, limit).map((event, index) => {
         const art = eventArt(event.kind, event.name);
-        return <div className="combat-row" key={`${event.tick}-${index}`}>
+        return <div className="combat-row" key={`${event.tick}-${filtered.length - index}`}>
         <time title={`Тик ${event.tick}`}>{clock(event.time_seconds, true)}</time><div className="combat-description">{art && <SteamArt {...art} />}<div><strong>{event.name ? displayName(event.name) : eventLabels[event.kind]}</strong><small>{displayName(event.source?.unit ?? event.damage_source)} → {displayName(event.target?.unit)}</small></div></div>
         {event.damage_amount != null && <b className={directionOf(event) === 'out' ? 'outgoing' : 'incoming'}>{numbers.format(event.damage_amount)}</b>}
       </div>})}{filtered.length > limit && <button className="more" type="button" onClick={() => setLimit(limit + 12)}>Показать ещё</button>}</div>}

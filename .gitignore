@@ -3,6 +3,10 @@ storage/
 node_modules/
 .venv/
 .env
+.env.*
+*.dem
+*.mkv
+*.mp4
 __pycache__/
 *.exe
 frontend/dist/

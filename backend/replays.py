@@ -194,13 +194,16 @@ class Replay:
         interval = self.info.get("tick_interval_seconds")
         has_clock = isinstance(interval, (int, float)) and interval > 0
         start = max(0, tick - floor(15 / interval + 0.5)) if has_clock else tick
-        end = min(max(tick, self.info.get("last_tick") or 0), tick + floor(5 / interval + 0.5)) if has_clock else tick
+        end = tick + floor(5 / interval + 0.5) if has_clock else tick
+        if isinstance(self.info.get("last_tick"), int):
+            end = min(end, max(tick, self.info["last_tick"]))
         indices = self.event_ticks.get(player_id, [])
         events = self.events.get(player_id, [])[bisect_left(indices, start):bisect_right(indices, end)]
         frames = [self.project_frame(self.frames[key], player_id) for key in self.frame_ticks[bisect_left(self.frame_ticks, start):bisect_right(self.frame_ticks, end)]]
         return {
             **item, "player_id": player_id, "start_tick": start if has_clock else None, "end_tick": end if has_clock else None,
             "replay_time_seconds": round(tick * interval, 3) if has_clock else self.frames.get(tick, {}).get("replay_time_seconds"),
+            "initial_frame": self.state(player_id, start)["frame"] if start not in self.frames else None,
             "frames": frames, "events": events, "has_event_telemetry": player_id in self.events,
         }
 
