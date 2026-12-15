@@ -7,9 +7,12 @@ import {
 import { useLesson } from './useLesson';
 import { BrainPanel, type Analysis } from './BrainPanel';
 import { RenderControls } from './RenderControls';
+import '@fontsource-variable/inter';
 import './styles.css';
 import './inspector.css';
-import { PageTitle, roles, SiteFooter, SiteHeader } from './site';
+import { roles, SiteFooter, SiteHeader } from './site';
+import { Icon } from './InspectorIcon';
+import { heroAccent } from './heroAccent';
 import { apiJson, apiUrl } from './api';
 import { eventArt, heroArt, heroCover, slotArt, SteamArt } from './steam-art';
 function useApi<T>(url: string | null, refresh = 0): { data?: T; error?: string; loading: boolean } {
@@ -60,6 +63,7 @@ function ReplayInspector() {
   const player = chosenPlayer ?? preferred ?? selectablePlayers?.[0];
   const empty = matches.data?.length === 0;
   const coverHero = empty ? 'storm_spirit' : player?.hero ?? null;
+  const build = matches.data?.find(item => item.match_id === matchId)?.game_build;
   const scope = player && `${matchId}/${player.player_id}`;
   const playerPath = player && `${matchPath}/players/${player.player_id}`;
   const episodes = useApi<EpisodeSummary[]>(playerPath ? `${playerPath}/episodes` : null, retry);
@@ -109,30 +113,29 @@ function ReplayInspector() {
 
   return <>
     <SiteHeader page="inspector" />
-    <main className="inspector-shell">
+    <main className="inspector-shell" style={{ '--hero-accent': heroAccent(coverHero) } as React.CSSProperties}>
       <header className="inspector-intro">
         <div className="inspector-cover" key={coverHero} aria-hidden="true">
           <HeroArtwork hero={coverHero} />
+          <div className="sparks"><i /><i /><i /><i /><i /><i /></div>
         </div>
         <div className="shell inspector-heading">
           <div>
-            <PageTitle index="03" label="Анализ матча" />
-            <h1>Replay <em>Inspector.</em></h1>
+            <div className="eyebrow"><i />Анализ матча</div>
+            <h1>Replay Inspector<span>.</span></h1>
+            <nav className="inspector-subnav" aria-label="Разделы инспектора">
+              {!empty && <a href="#inspector"><Icon name="film" size={16} />Эпизоды</a>}
+              {!empty && <a href="#telemetry" aria-disabled={!detail.data} onClick={event => { if (!detail.data) event.preventDefault(); }}><Icon name="pulse" size={16} />Телеметрия</a>}
+              <a href="#video-setup" onClick={() => document.getElementById('video-setup')?.setAttribute('open', '')}><Icon name="camera" size={16} />Подключить видео</a>
+            </nav>
           </div>
           {player?.hero && <div className="selected-hero" key={scope}>
             <strong>{displayName(player.hero)}</strong>
-            <span>{player.name}</span>
+            <span>{player.team === 2 ? 'Radiant' : player.team === 3 ? 'Dire' : player.name}</span>
           </div>}
         </div>
       </header>
       <div className="shell inspector-body">
-        <nav className="inspector-subnav" aria-label="Разделы инспектора">
-          {!empty && <a href="#inspector">Матч и эпизоды</a>}
-          {!empty && <a href="#telemetry" aria-disabled={!detail.data} onClick={event => { if (!detail.data) event.preventDefault(); }}>Телеметрия</a>}
-          {!empty && <a href="#archive">Архив</a>}
-          <a href="#video-setup" onClick={() => document.getElementById('video-setup')?.setAttribute('open', '')}>Подключить видео</a>
-          {!empty && <a className="text-action" href="/upload">Загрузить реплей <span aria-hidden="true">↗</span></a>}
-        </nav>
         {empty ? <section className="empty-archive-note" id="archive">
           <div>
             <h2 id="inspector">Первый разбор</h2>
@@ -142,9 +145,9 @@ function ReplayInspector() {
         </section> :
         <section className="inspector" id="inspector" aria-label="Матч и эпизоды">
           <div className="filters">
-            <label><span>Матч</span><select value={matchId} onChange={event => chooseMatch(event.target.value)} disabled={!matches.data?.length}>
+            <label><Icon name="match" size={22} /><span>Матч{build ? <span aria-hidden="true"> · Билд {build}</span> : null}</span><select value={matchId} onChange={event => chooseMatch(event.target.value)} disabled={!matches.data?.length}>
               {!matches.data?.length && <option value="">{matches.loading ? 'Загрузка…' : 'Нет выгрузок'}</option>}
-              {matches.data?.map(item => <option key={item.match_id} value={item.match_id}>#{item.match_id}{item.game_build ? ` · билд ${item.game_build}` : ''}</option>)}
+              {matches.data?.map(item => <option key={item.match_id} value={item.match_id}>#{item.match_id}</option>)}
             </select></label>
             <label className="player-control"><span>Игрок</span>
               {player?.hero && <SteamArt group="heroes" name={heroArt(player.hero)} />}
@@ -156,30 +159,31 @@ function ReplayInspector() {
                 })}
               </select>
             </label>
-            <label className="role-control"><span>Позиция</span><select value={role} disabled={!scope} onChange={event => scope && setRole({ ...roleChoice, [scope]: event.target.value })}>
+            <label className="role-control"><Icon name="role" size={22} /><span>Позиция</span><select value={role} disabled={!scope} onChange={event => scope && setRole({ ...roleChoice, [scope]: event.target.value })}>
               <option value="">Не указана</option>{roles.map((name, index) => <option key={name} value={index + 1}>{index + 1} · {name}</option>)}
             </select></label>
+            <a className="primary-action" href="/upload" aria-label="Загрузить реплей"><Icon name="upload" /><span>Загрузить реплей</span></a>
           </div>
           {error && <div className="notice" role="alert">{error} <button type="button" onClick={() => { setMatch(''); setPlayer(undefined); setSelection(undefined); setRetry(retry + 1); }}>Повторить</button></div>}
           {matches.loading && delayed && <p className="notice" role="status">Сервер отвечает дольше обычного. Если сервис Render был неактивен, каталогу может понадобиться время для загрузки.</p>}
           <div className="workspace-grid" aria-busy={loadingMatch}>
             <aside className="episode-list" aria-label="Эпизоды игрока">
-              <div className="panel-heading"><h3>Эпизоды</h3><span>{episodes.data?.length ?? '—'}</span></div>
+              <div className="panel-heading"><h3><Icon name="series" />Эпизоды</h3><span className="count">{episodes.data?.length ?? '—'}</span></div>
               <div className="episode-scroll" key={scope}>
-                {episodes.data?.map((episode, index) => <button key={episode.id} type="button" className={`episode-row ${episode.kind === 'reincarnation' ? 'revival' : ''}`} aria-pressed={episode.id === selectedEpisode?.id} onClick={() => scope && setSelection({ scope, id: episode.id })}>
+                {episodes.data?.map((episode, index) => <button key={episode.id} type="button" style={{ animationDelay: `${Math.min(index, 7) * 40}ms` }} className={`episode-row ${episode.kind === 'reincarnation' ? 'revival' : ''}`} aria-pressed={episode.id === selectedEpisode?.id} onClick={() => scope && setSelection({ scope, id: episode.id })}>
                   <span className="event-symbol" aria-hidden="true">
                     {episode.kind === 'reincarnation' ? '↻' : episode.attacker_unit?.startsWith('npc_dota_hero_')
                       ? <SteamArt group="heroes" name={heroArt(episode.attacker_unit)} /> : '✦'}
                   </span>
-                  <span className="episode-label"><strong>{episodeName(episode.kind)}</strong><small>{episode.attacker_unit ? displayName(episode.attacker_unit) : `Тик ${numbers.format(episode.tick)}`}</small></span>
-                  <span className="episode-clock" aria-label={`Игровое время ${clock(episode.game_time_seconds)}`}><strong>{clock(episode.game_time_seconds)}</strong><small>{String(index + 1).padStart(2, '0')}</small></span>
+                  <span className="episode-label"><strong><Icon name={episode.kind === 'reincarnation' ? 'replay' : 'skull'} size={15} />{episodeName(episode.kind)}</strong><small>{episode.attacker_unit ? displayName(episode.attacker_unit) : `Тик ${numbers.format(episode.tick)}`}</small></span>
+                  <span className="episode-clock" aria-label={`Игровое время ${clock(episode.game_time_seconds)}`}>{clock(episode.game_time_seconds)}</span>
                 </button>)}
                 {episodes.loading && <p className="helper">Загрузка эпизодов…</p>}
                 {episodes.data?.length === 0 && <p className="helper">Для этого игрока нет подтверждённых эпизодов в выгрузке.</p>}
                 {!player && !episodes.loading && <p className="helper">Выберите матч и игрока.</p>}
               </div>
               {match.data?.last_tick && match.data.tick_interval_seconds ? <div className="episode-duration">
-                <span>Длина реплея</span>
+                <span><Icon name="time" size={15} />Длина реплея</span>
                 <time>{clock(match.data.last_tick * match.data.tick_interval_seconds)}</time>
               </div> : null}
             </aside>
@@ -192,17 +196,19 @@ function ReplayInspector() {
                 </section>}
           </div>
         </section>}
-        {!empty && <section className="match-archive" id="archive" aria-labelledby="archive-title">
-          <div className="section-heading"><h2 id="archive-title">Архив матчей</h2><span className="secondary">{matches.data?.length ? `${matches.data.length} в архиве` : ''}</span></div>
-          {matches.data?.length ? <div className="archive-grid">
-            {matches.data.map((item, index) => <a className="archive-card" key={item.match_id}
-              href="#inspector" aria-current={item.match_id === matchId ? 'true' : undefined} onClick={() => chooseMatch(item.match_id)}>
-              <div className="archive-art" aria-hidden="true"><span> {String(index + 1).padStart(2, '0')} </span></div>
-              <div className="archive-caption"><strong>#{item.match_id}</strong><span>{item.game_build ? `Обработан · билд ${item.game_build}` : 'Обработан'}</span><b aria-hidden="true">↗</b></div>
-            </a>)}
-          </div> : <p className="helper">{matches.loading ? 'Загрузка архива…' : 'В архиве пока нет матчей.'}</p>}
-        </section>}
-        <details className="setup" id="video-setup" open={location.hash === '#video-setup' || undefined}><summary>Как подключить оригинальное видео</summary><p>В OBS запишите реплей Dota 2 на скорости 1× без пауз. Оставьте больше 15 секунд до события и 5 секунд после. Сохраните MP4 или WebM в <code>storage/videos</code>. Измерьте длительность файла и секунду события в нём. Создайте манифест командой <code>python -m backend.sync_video</code> по инструкции в README и нажмите «Проверить видео».</p></details>
+        <div className="inspector-library">
+          {!empty && <section className="match-archive" id="archive" aria-labelledby="archive-title">
+            <div className="section-heading"><h2 id="archive-title">Архив матчей</h2><span className="secondary">{matches.data?.length ? `${matches.data.length} в архиве` : ''}</span></div>
+            {matches.data?.length ? <div className="archive-grid">
+              {matches.data.map((item, index) => <a className="archive-card" key={item.match_id}
+                href="#inspector" aria-current={item.match_id === matchId ? 'true' : undefined} onClick={() => chooseMatch(item.match_id)}>
+                <div className="archive-art" aria-hidden="true"><span> {String(index + 1).padStart(2, '0')} </span></div>
+                <div className="archive-caption"><strong>#{item.match_id}</strong><span>{item.game_build ? `Обработан · билд ${item.game_build}` : 'Обработан'}</span><b aria-hidden="true">↗</b></div>
+              </a>)}
+            </div> : <p className="helper">{matches.loading ? 'Загрузка архива…' : 'В архиве пока нет матчей.'}</p>}
+          </section>}
+          <details className="setup" id="video-setup" open={location.hash === '#video-setup' || undefined}><summary>Как подключить оригинальное видео</summary><p>В OBS запишите реплей Dota 2 на скорости 1× без пауз. Оставьте больше 15 секунд до события и 5 секунд после. Сохраните MP4 или WebM в <code>storage/videos</code>. Измерьте длительность файла и секунду события в нём. Создайте манифест командой <code>python -m backend.sync_video</code> по инструкции в README и нажмите «Проверить видео».</p></details>
+        </div>
       </div>
     </main>
     <SiteFooter />
@@ -236,8 +242,11 @@ function EpisodeView({ episode, player, playerPath, role, tickInterval, refreshV
 
   return <div className="episode-detail">
     <section className="video-panel episode-content-reveal" aria-labelledby="video-title">
-      <div className="panel-heading"><h3 id="video-title">Оригинальное видео</h3><span className={`status-pill ${episode.video && !videoError ? 'available' : ''}`}><i />{episode.video && !videoError ? 'Видео подключено' : 'Нет видео'}</span></div>
-      {clip ? <video ref={element} src={apiUrl(clip.url)} preload="metadata" controls playsInline />
+      <div className="panel-heading"><h3 id="video-title"><Icon name="camera" size={20} />Оригинальное видео</h3><span className={`status-pill ${episode.video && !videoError ? 'available' : ''}`}><i />{episode.video && !videoError ? 'Видео подключено' : 'Нет видео'}</span></div>
+      {clip ? <div className="video-stage">
+        <video ref={element} src={apiUrl(clip.url)} preload="metadata" controls playsInline />
+        {atStart && !playing && <button type="button" className="play-overlay" onClick={() => toggle()} aria-label="Воспроизвести видео"><Icon name="play" size={28} /></button>}
+      </div>
         : <div className="video-placeholder">
           <div className="video-backdrop" aria-hidden="true"><HeroArtwork hero={player.hero} /></div>
           <div className="film-mark" aria-hidden="true">
@@ -254,12 +263,12 @@ function EpisodeView({ episode, player, playerPath, role, tickInterval, refreshV
             <div className="tick-markers" aria-label="События на шкале тиков">{timelineMarks.map(marker => <button key={marker.id} className={marker.kind === 'reincarnation' ? 'revival' : ''} style={{ left: `${end === start ? 50 : 100 * (marker.tick - start) / (end - start)}%` }} type="button" aria-label={`${episodeName(marker.kind)} · ${clock(marker.game_time_seconds, true)}`} title={`${episodeName(marker.kind)} · ${clock(marker.game_time_seconds, true)}`} onClick={() => marker.id === episode.id ? seek(marker.tick) : selectEpisode(marker.id)} />)}</div>
             <input id="replay-tick" aria-label="Тик реплея" type="range" min={start} max={end} value={Math.min(end, Math.max(start, tick))} disabled={start === end} onChange={event => seek(Number(event.target.value))} />
           </div>
-          <button type="button" className="jump-button" onClick={() => seek(episode.tick)}>К событию</button>
+          <button type="button" className="jump-button" onClick={() => seek(episode.tick)}><Icon name="target" size={15} />К событию</button>
         </div>
         {clip && lesson && <div className="lesson-controls">
-          <button type="button" className="jump-button" onClick={() => toggle()}>{playLabel}</button>
-          <button type="button" className="jump-button" onClick={() => toggle(true)}>Повтор</button>
-          <button type="button" className="jump-button" aria-pressed={looping} onClick={toggleLoop}>По кругу</button>
+          <button type="button" className="jump-button" onClick={() => toggle()}><Icon name={playing ? 'pause' : 'play'} size={14} />{playLabel}</button>
+          <button type="button" className="jump-button" onClick={() => toggle(true)}><Icon name="replay" size={15} />Повтор</button>
+          <button type="button" className="jump-button" aria-pressed={looping} onClick={toggleLoop}><Icon name="loop" size={15} />По кругу</button>
           <span role="status">{looping ? 'Без автопаузы' : finished ? 'Конец эпизода' : reached && !playing && tick === episode.tick
             ? 'Контрольная точка · разбор ниже' : lesson.partial ? 'Запись покрывает часть эпизода' : !tickInterval ? 'Пауза на событии'
             : `−${Math.round((episode.tick - start) * tickInterval)} с · пауза · +${Math.round((end - episode.tick) * tickInterval)} с`}</span>
@@ -285,7 +294,14 @@ function EpisodeView({ episode, player, playerPath, role, tickInterval, refreshV
         seek(point);
         document.getElementById('video-title')?.scrollIntoView({ block: 'center' });
       }} /> : <p className="helper" role="status">{analysis.error ?? 'DotaBrain проверяет эпизод…'}</p>)}
-      <div className="detail-grid"><CombatLog episode={episode} observed={observed} /><div className="context-panels"><Distances frame={frame} /><ActionReadout playerPath={playerPath} frame={frame} hero={player.hero} /></div></div>
+      <div className="detail-grid">
+        <div className="telemetry-art" aria-hidden="true"><HeroArtwork hero={player.hero} /></div>
+        <CombatLog episode={episode} observed={observed} />
+        <div className="context-panels">
+          <Distances frame={frame} />
+          <ActionReadout playerPath={playerPath} frame={frame} hero={player.hero} />
+        </div>
+      </div>
     </section>
   </div>;
 }
@@ -309,9 +325,13 @@ const ActionReadout = memo(function ActionReadout({ playerPath, frame, hero }: {
   </details>;
 });
 
-function Stat({ label, value, max, className }: { label: string; value?: number | null; max?: number | null; className: string }) {
+function Stat({ label, value, max, className }: { label: string; value?: number | null; max?: number | null; className: 'health' | 'mana' | 'level' }) {
   const percent = value != null && max != null && max > 0 ? Math.max(0, Math.min(100, 100 * value / max)) : null;
-  return <div className={`stat ${className}`}><span>{label}</span><strong key={value}>{value == null ? '—' : numbers.format(value)}{max != null && <small> / {numbers.format(max)}</small>}</strong>{percent != null && <div className="stat-track"><i style={{ width: `${percent}%` }} /></div>}</div>;
+  return <div className={`stat ${className}`}>
+    <span><Icon name={className === 'health' ? 'heart' : className} size={16} />{label}</span>
+    <strong>{value == null ? '—' : numbers.format(value)}{max != null && <small> / {numbers.format(max)}</small>}</strong>
+    {percent != null && <div className="stat-track"><i style={{ transform: `scaleX(${percent / 100})` }} /></div>}
+  </div>;
 }
 
 const Checkpoint = memo(function Checkpoint({ episode, hero }: { episode: Episode; hero: string | null }) {
@@ -355,7 +375,7 @@ const CombatLog = memo(function CombatLog({ episode, observed }: { episode: Epis
     return amounts.length ? numbers.format(amounts.reduce((total, event) => total + (event.damage_amount ?? 0), 0)) : '—';
   }
   return <section className="detail-panel">
-    <div className="panel-heading"><h3>Боевые события</h3><span>Сначала последние</span></div>
+    <div className="panel-heading"><h3><Icon name="match" />Боевые события</h3><span>Сначала последние</span></div>
     <div className="tab-bar" aria-label="Тип боевого события">{[['damage', 'Урон'], ['ability', 'Способности'], ['items', 'Предметы']].map(([value, name]) => <button type="button" key={value} aria-pressed={category === value} onClick={() => { setCategory(value); setLimit(12); }}>{name}</button>)}</div>
     {category === 'damage' && <div className="damage-filter" aria-label="Направление урона">
       <button type="button" aria-pressed={direction === 'all'} onClick={() => { setDirection('all'); setLimit(12); }}>Весь</button>
@@ -373,7 +393,7 @@ const CombatLog = memo(function CombatLog({ episode, observed }: { episode: Epis
 });
 
 const Distances = memo(function Distances({ frame }: { frame: Frame | null }) {
-  return <section className="detail-panel distances"><div className="panel-heading"><h3>Расстояния</h3><span>ед. карты</span></div>
+  return <section className="detail-panel distances"><div className="panel-heading"><h3><Icon name="target" />Расстояния</h3><span>ед. карты</span></div>
     {!frame?.others.length ? <p className="helper">Данные о ближайших героях недоступны.</p> : (['ally', 'enemy'] as const).map(relation => {
       const heroes = frame.others.filter(other => other.relation === relation).sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
       return <div className="distance-group" key={relation}><h4 className={relation}>{relation === 'ally' ? 'Союзники' : 'Противники'}</h4>

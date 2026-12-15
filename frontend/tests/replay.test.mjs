@@ -2,6 +2,19 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { actionName, frameAt, healthUpdate, interpolate, lessonWindow, observedCount, playbackStop, repeatBounds } from '../src/replay.ts';
 import { reverseTransition, transitionKind } from '../src/navigation.ts';
+import { heroAccent } from '../src/heroAccent.ts';
+
+test('hero accents follow the selected hero, including replay aliases', () => {
+  const heroes = ['storm_spirit', 'axe', 'monkey_king', 'rubick', 'skeleton_king', 'spectre'];
+  const colors = heroes.map(name => heroAccent('npc_dota_hero_' + name));
+  assert.equal(new Set(colors).size, heroes.length);
+  assert.equal(heroAccent('npc_dota_hero_nevermore'), heroAccent('shadow_fiend'));
+  assert.equal(heroAccent('npc_dota_hero_skeleton_king'), heroAccent('wraith_king'));
+  assert.equal(heroAccent('hero_new'), heroAccent('npc_dota_hero_hero_new'));
+  for (const name of [null, '', 'new_hero', 'invalid; color: red']) {
+    assert.match(heroAccent(name), /^#[a-f0-9]{6}$/);
+  }
+});
 
 const clip = {
   start_tick: 100, end_tick: 400,
