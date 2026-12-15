@@ -276,7 +276,7 @@ function EpisodeView({ episode, player, playerPath, role, tickInterval, refreshV
       <div className="section-heading compact"><div><div className="eyebrow"><i /> ТЕЛЕМЕТРИЯ</div><h2>{displayName(player.hero)}</h2></div><span className="secondary">{frame ? `Снимок · тик ${numbers.format(frame.tick)}${latestHP ? ` · HP по журналу · тик ${numbers.format(latestHP.tick)}` : ''}` : 'Снимок недоступен'}</span></div>
       <div className="stat-grid">
         <Stat label="Здоровье" className="health" value={latestHP?.health ?? frame?.hero?.health} max={frame?.hero?.max_health} />
-        <Stat label="Мана" className="mana" value={frame?.hero?.mana} />
+        <Stat label="Мана" className="mana" value={frame?.hero?.mana} max={frame?.hero?.max_mana} />
         <Stat label="Уровень" className="level" value={frame?.hero?.level} />
       </div>
       {!frame?.hero && <p className="helper">На выбранном тике состояние героя не записано.</p>}
@@ -302,7 +302,7 @@ const ActionReadout = memo(function ActionReadout({ playerPath, frame, hero }: {
     {open && (actions.loading ? <p className="helper">Загрузка состояний…</p> : actions.error ? <p className="helper" role="alert">{actions.error}</p> : !visible?.length ? <p className="helper">На выбранном тике состояния этого типа недоступны.</p> : <div className="action-rows">
       <p className="helper">Значения из снимков реплея. При наведении показан тик последнего изменения.</p>
       {visible.map(action => <div className="action-row" key={`${action.kind}-${action.slot}`} title={`Тик изменения ${numbers.format(action.observed_tick)}`}>
-        <div className="action-description"><SteamArt group={kind === 'item' ? 'items' : 'abilities'} name={slotArt(kind, action.entity_class)} /><div><strong>{actionName(action.entity_class, hero)}</strong>{action.charges != null && <small>Зарядов: {numbers.format(action.charges)}</small>}</div></div>
+        <div className="action-description"><SteamArt group={kind === 'item' ? 'items' : 'abilities'} name={slotArt(kind, action.entity_class)} /><div><strong>{actionName(action.entity_class, hero)}</strong>{action.charges != null && <small>Зарядов: {numbers.format(action.charges)}</small>}{action.mana_cost != null && <small>Стоимость · {numbers.format(action.mana_cost)} MP</small>}</div></div>
         <b>{action.indefinite_cooldown ? 'Без срока' : action.cooldown_seconds == null ? '—' : `${decimals.format(action.cooldown_seconds)} с`}{action.frozen_cooldown && <small>Заморожена</small>}</b>
       </div>)}
     </div>)}

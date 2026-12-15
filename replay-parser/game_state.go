@@ -21,6 +21,7 @@ type heroState struct {
 	Health        *int32        `json:"health"`
 	MaxHealth     *int32        `json:"max_health"`
 	Mana          *float32      `json:"mana"`
+	MaxMana       *float32      `json:"max_mana,omitempty"`
 	Level         *int32        `json:"level"`
 	LifeState     *string       `json:"life_state"`
 	Reincarnating *bool         `json:"reincarnating"`
@@ -42,6 +43,7 @@ type heroStateCollector struct {
 	nextDeath      int
 	deathFlags     map[int]map[int32]bool
 	actions        *actionStateCollector
+	context        *contextCollector
 }
 
 func collectHeroStates(parser *manta.Parser, match *matchData) *heroStateCollector {
@@ -50,6 +52,7 @@ func collectHeroStates(parser *manta.Parser, match *matchData) *heroStateCollect
 		activeHeroes: make(map[*manta.Entity]bool),
 		deathFlags:   make(map[int]map[int32]bool),
 		actions:      newActionStateCollector(),
+		context:      newContextCollector(parser, match),
 	}
 	match.HeroStates = []heroStateFrame{}
 	match.deathFrames = make(map[uint32]heroStateFrame)
@@ -93,6 +96,7 @@ func (states *heroStateCollector) shouldSample(tick uint32) bool {
 func (states *heroStateCollector) observePacket(parser *manta.Parser) {
 	tick := parser.Tick
 	sample := states.shouldSample(tick)
+	states.context.observePacket(parser, states.activeHeroes, sample)
 	deathEnd := len(states.match.HeroDeaths)
 	deathAtTick := deathEnd > states.nextDeath && states.match.HeroDeaths[deathEnd-1].Tick == tick
 	if !sample && deathEnd == states.nextDeath {
@@ -182,6 +186,7 @@ func readHeroState(playerID int32, entity *manta.Entity) heroState {
 	state.Health = known(entity.GetInt32("m_iHealth"))
 	state.MaxHealth = known(entity.GetInt32("m_iMaxHealth"))
 	state.Mana = finiteFloat(entity.GetFloat32("m_flMana"))
+	state.MaxMana = nonnegativeFloat(entity.GetFloat32("m_flMaxMana"))
 	state.Level = known(entity.GetInt32("m_iCurrentLevel"))
 	state.Reincarnating = known(entity.GetBool("m_bReincarnating"))
 	state.LifeState = heroLifeState(known(entity.GetUint64("m_lifeState")), state.Reincarnating)

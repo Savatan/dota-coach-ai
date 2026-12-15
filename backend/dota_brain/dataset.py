@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ..replays import ReplayStore
 from .context_builder import Timeline
+from .conditions import control_window, effects
 from .decision_evaluator import describe, evaluate, reviews
 from .feature_extractor import features, summary
 from .models import VERSION, USES
@@ -23,6 +24,8 @@ def sample(timeline, review, results, split):
         frames, events = timeline.range(d.tick + 1, end + 1)
         last = timeline.replay.info.get("last_tick")
         after = dict(end_tick=end, reaches_end=end <= last if last is not None else None,
+                     control_history=control_window(timeline, d.tick+1, end+1),
+                     modifiers=effects(timeline, d.tick+1, end+1),
                      hero_events=[e for e in timeline.episodes if d.tick < e["tick"] <= end],
                      frames=frames, events=events, **summary(frames, events, timeline.pid))
     return dict(schema_version=VERSION, split=split, match_id=report["match_id"],

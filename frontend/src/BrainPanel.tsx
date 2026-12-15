@@ -7,6 +7,8 @@ type Rule = {
   alternatives: string[]; confidence: 'limited' | 'direct' | null;
 };
 export type Analysis = {
+  control_log?: { tick: number; labels: string[] | null }[];
+  modifiers?: { name: string | null; category: 'buff' | 'debuff' | null; start_tick: number; end_tick: number | null }[];
   decision_tick: number | null; decision_time_seconds: number | null; decision_basis: string | null;
   hero: string | null; facts: Evidence[]; rules: Rule[]; priority: string | null;
 };
@@ -17,6 +19,7 @@ const statuses = {
 const sources: Record<string, string> = {
   combat_events: 'Боевой журнал', hero_deaths: 'События героя', hero_states: 'Снимок', expert_rule: 'Повтор',
   action_state_changes: 'Слот',
+  control_changes: 'Контроль',
 };
 
 export function BrainPanel({ report, start, end, jump }: {
@@ -52,6 +55,17 @@ export function BrainPanel({ report, start, end, jump }: {
         {report.decision_basis === 'action' ? 'К действию' : 'К получению урона'} · {clock(report.decision_time_seconds, true)} · тик {point}
       </button>}
       {evidence(facts)}
+      {!!report.control_log?.length && <details>
+        <summary>Контроль и эффекты перед событием</summary>
+        <div className="brain-muted">Состояние на начало окна и изменения до события. Контроль может быть частью собственной способности.</div>
+        {evidence(report.control_log.map(c => ({ tick: c.tick, source: 'control_changes',
+          detail: c.labels == null ? 'Нет данных' : c.labels.join(', ') || 'Нет отмеченных ограничений' })))}
+        {!!report.modifiers?.length && <div className="brain-muted">Наблюдения за эффектами. Если снятие не записано к событию, окончание неизвестно.</div>}
+        {report.modifiers?.map((m, i) => <div key={i} className="brain-fact">
+          <span>{m.start_tick} – {m.end_tick ?? '?'}</span>
+          <span>{m.category === 'buff' ? 'Усиление' : m.category === 'debuff' ? 'Ослабление' : 'Эффект'} · {actionName(m.name?.replace(/^modifier_/, '') ?? null, report.hero)}</span>
+        </div>)}
+      </details>}
       {signals.map(assessment)}
       {!signals.some(rule => rule.possible_mistake) && <div className="brain-rule">Оснований считать решение ошибкой нет.</div>}
       {!signals.some(rule => rule.alternatives.length) && <div className="brain-muted">Доступные альтернативы не подтверждены.</div>}

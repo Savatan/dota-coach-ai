@@ -2,6 +2,7 @@ from bisect import bisect_left, bisect_right
 from math import isfinite
 
 from .feature_extractor import features, summary
+from .conditions import action_context, control_window, effects
 from .models import Review
 from .situation_detector import decision_point
 
@@ -53,7 +54,7 @@ class Timeline:
             if i < 0 or not changes[i][1]:
                 continue
             observed, state = changes[i]
-            fields = ("entity_class", "level", "cooldown_seconds", "charges", "activated",
+            fields = ("entity_class", "level", "mana_cost", "hidden", "cooldown_seconds", "charges", "activated",
                       "frozen_cooldown", "indefinite_cooldown", "in_ability_phase")
             slots.append(dict(kind=kind, slot=slot, observed_tick=observed,
                               **{k: state.get(k) for k in fields}))
@@ -63,9 +64,11 @@ class Timeline:
         end = event["tick"]
         frames, events = self.range(end - self.ticks(15), end)
         review = Review(event, None, frames, events, [], self.player, self.teams, self.dt)
+        review.controls = tuple(control_window(self, end - self.ticks(15), end))
         review.decision = decision_point(review)
         if review.decision:
             review.slots = self.slots(review.decision.tick - 1)
+            review.before_action = action_context(self, review.decision.tick - 1, review.slots)
             if event["kind"] == "action":
                 review.events = events + self.range(end, end + 1)[1]
         return review
@@ -84,14 +87,22 @@ class Timeline:
                                        **summary(f, e, self.pid))
         at, on = self.range(t, t + 1)
         after, following = self.range(t + 1, t + 1 + self.ticks(5))
+        before = dict(windows=windows, frames=frames, events=events,
+                      controls=control_window(self, t - self.ticks(30), t),
+                      modifiers=effects(self, t - self.ticks(30), t))
         return dict(
             player_before_decision=features(self, d.tick) if d and self.dt else None,
-            observer=dict(visibility=None, before=dict(windows=windows, frames=frames, events=events),
+            observer=dict(visibility=None, before=before,
                           decision=dict(tick=d.tick, basis=d.basis, slots_before=review.slots,
+                                        before_action=review.before_action,
                                         frame=self.replay.state(self.pid, d.tick)["frame"],
                                         events=self.range(d.tick, d.tick+1)[1]) if d else None,
                           event=dict(kind=review.event["kind"], tick=t, frames=at, events=on, slots=self.slots(t),
+                                     action_context=action_context(self, t),
+                                     modifiers=effects(self, t, t+1),
                                      latest_frame=self.replay.state(self.pid, t)["frame"]),
                           after=dict(frames=after, events=following,
+                                     controls=control_window(self, t+1, t+1+self.ticks(5)),
+                                     modifiers=effects(self, t+1, t+1+self.ticks(5)),
                                      **summary(after, following, self.pid))),
             verified_options=None)

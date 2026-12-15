@@ -1,5 +1,6 @@
 """Only data available strictly before a cut belongs in a feature vector."""
 from .models import USES
+from .conditions import control_at, control_window, check_slot
 
 
 def delta(frames, field):
@@ -52,9 +53,14 @@ def features(timeline, tick):
         windows[str(seconds)] = summary(selected, [e for e in events if e["tick"] >= start], pid)
         # A hit in fog can be recorded even if the player could not see its effect.
         windows[str(seconds)]["dealt"] = None
+    slots = timeline.slots(tick - 1)
+    control = control_at(timeline, tick - 1)
+    hero = (frames[-1]["hero"] or {}) if frames and tick - frames[-1]["tick"] <= timeline.ticks(2) else {}
     return dict(hero_id=timeline.player.get("hero_id"), role=timeline.role,
                 patch_version=timeline.replay.info.get("patch_version"),
                 tick_interval_seconds=timeline.dt,
                 states=[{"tick": f["tick"], "hero": f["hero"]} for f in frames],
                 events=[item for e in events if (item := self_event(e, pid)) is not None],
-                slots=timeline.slots(tick - 1), windows=windows)
+                control=control, control_history=control_window(timeline, max(0, tick-timeline.ticks(30)), tick),
+                action_constraints=[check_slot(slot, hero, control) for slot in slots],
+                slots=slots, windows=windows)

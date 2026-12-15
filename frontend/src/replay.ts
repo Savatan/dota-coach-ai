@@ -12,7 +12,7 @@ export type CombatEvent = {
 };
 export type Frame = {
   tick: number; replay_time_seconds: number | null;
-  hero: { health: number | null; max_health: number | null; mana: number | null; level: number | null; life_state: string | null } | null;
+  hero: { health: number | null; max_health: number | null; mana: number | null; max_mana?: number | null; level: number | null; life_state: string | null } | null;
   others: { player_id: number; hero: string | null; relation: 'ally' | 'enemy' | null; distance: number | null }[];
 };
 type SyncPoint = { tick: number; video_seconds: number };
@@ -27,6 +27,7 @@ export type Episode = EpisodeSummary & {
   observations?: { text: string; evidence_ticks: number[] }[];
 };
 export type ActionState = {
+  mana_cost?: number | null;
   kind: 'ability' | 'item'; slot: number; observed_tick: number; entity_class: string | null;
   cooldown_seconds: number | null; charges: number | null; frozen_cooldown: boolean | null; indefinite_cooldown: boolean | null;
 };

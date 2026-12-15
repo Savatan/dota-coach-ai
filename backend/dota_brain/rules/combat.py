@@ -1,5 +1,6 @@
 from ..evidence import Evidence, finding, negative, unknown
 from ..models import USES
+from ..conditions import BLOCKERS, LABELS
 
 RADIUS = 1200
 
@@ -64,6 +65,9 @@ def critical_cast(r):
         return unknown(key, "Здоровье после последнего удара")
     if hp <= 0 or hp > maximum * .25 or hits and not 0 < hits[-1]["target_health"] <= maximum * .25:
         return negative(key, "Низкий запас здоровья до применения не подтверждён.")
+    control = (r.before_action or {}).get("control")
+    if control and any(control["flags"].get(k) for k in BLOCKERS["ability"]):
+        return unknown(key, "На предыдущем тике действовал контроль. Неизвестны момент приказа и исключения применения")
     return finding(key, "В последнем снимке перед применением на противника оставалось не более четверти HP.",
                    [Evidence(f["tick"], "hero_states", f"Здоровье {hp} из {maximum}."),
                     Evidence(d.tick, "combat_events", f"Применение {cast['name']} по герою противника.")],
@@ -96,6 +100,21 @@ def reaction(r):
         if any(e["kind"] in USES and (e.get("source") or {}).get("player_id") == r.player["player_id"]
                for e in section):
             return negative(key, "В интервале было применение предмета или способности.")
+        # Check the whole reaction window, not the unrelated last cast before death.
+        for i, change in enumerate(r.controls):
+            stop = r.controls[i+1]["tick"] if i+1 < len(r.controls) else r.event["tick"]
+            if stop <= hits[0]["tick"] or change["tick"] > finish:
+                continue
+            if change["flags"] is None:
+                return unknown(key, "Непрерывная история контроля в окне реакции")
+            flags = change["flags"] or {}
+            limits = [LABELS[k] for k in ("stunned", "hexed", "silenced", "muted") if flags.get(k)]
+            if limits:
+                return finding(key, "Потеря HP совпала с контролем. Задержку реакции оценить нельзя.",
+                               [Evidence(a["tick"], "hero_states", f"До снижения {x['health']} HP."),
+                                Evidence(b["tick"], "hero_states", f"После снижения {y['health']} HP."),
+                                Evidence(max(change["tick"], hits[0]["tick"]), "control_changes", ", ".join(limits))],
+                               missing=("Доступность конкретной защиты в оставшуюся часть окна",))
         return finding(key, "За один шаг наблюдения потеряно не менее 30% максимального HP.",
                        [Evidence(a["tick"], "hero_states", f"Было {x['health']} из {x['max_health']} HP."),
                         Evidence(b["tick"], "hero_states", f"Осталось {y['health']} HP."),

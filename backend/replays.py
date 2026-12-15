@@ -10,7 +10,7 @@ import ijson
 from ijson.common import ObjectBuilder
 
 
-HEADER_FIELDS = {"match_id", "schema_version", "game_build", "last_tick"}
+HEADER_FIELDS = {"match_id", "schema_version", "context_version", "game_build", "last_tick"}
 DETAIL_FIELDS = HEADER_FIELDS | {"patch_version", "tick_interval_seconds"}
 
 
@@ -74,10 +74,12 @@ class ReplayStore:
                 continue
             match_id = header["match_id"]
             previous = exports.get(match_id)
-            rank = (header.get("schema_version") or 1, source.size, source.updated, source.path.name)
+            rank = (header.get("schema_version") or 1, header.get("context_version") or 0,
+                    source.size, source.updated, source.path.name)
             if previous:
                 old_header, old = previous
-                if rank <= (old_header.get("schema_version") or 1, old.size, old.updated, old.path.name):
+                if rank <= (old_header.get("schema_version") or 1, old_header.get("context_version") or 0,
+                            old.size, old.updated, old.path.name):
                     continue
             exports[match_id] = (header, source)
         return exports
@@ -96,6 +98,8 @@ class ReplayStore:
 
 def event_projection(event: dict) -> dict:
     result = {key: event.get(key) for key in ("tick", "time_seconds", "kind", "name", "damage_amount", "damage_source", "target_health")}
+    for key in ("visible_radiant", "visible_dire"):
+        result[key] = event.get(key)
     for key in ("source", "target"):
         actor = event.get(key)
         result[key] = None if actor is None else {field: actor.get(field) for field in ("player_id", "unit", "team", "is_illusion")}
@@ -110,6 +114,7 @@ def actors(event: dict) -> tuple[int | None, int | None]:
 def load_replay(source: Export, match_id: str) -> "Replay":
     replay = Replay(match_id)
     keys = DETAIL_FIELDS | {"target_player", "players.item", "hero_deaths.item", "hero_states.item", "combat_events.item", "action_state_changes.item", "situations.item"}
+    keys.update(("control_changes.item", "modifier_intervals.item"))
     for key, value in records(source.path, keys):
         if key == "players.item":
             player = public_player(value)
@@ -127,6 +132,14 @@ def load_replay(source: Export, match_id: str) -> "Replay":
                 event = event_projection(value)
                 for player_id in set(actors(event)) - {None}:
                     replay.events.setdefault(player_id, []).append(event)
+        elif key == "control_changes.item" and isinstance(value, dict):
+            pid, tick, mask = value.get("player_id"), value.get("tick"), value.get("mask")
+            if type(pid) is int and type(tick) is int:
+                replay.controls.setdefault(pid, []).append((tick, mask if type(mask) is int and 0 <= mask < 128 else None))
+        elif key == "modifier_intervals.item" and isinstance(value, dict):
+            pid, start, end = value.get("player_id"), value.get("start_tick"), value.get("end_tick")
+            if type(pid) is int and type(start) is int and (end is None or type(end) is int and end >= start):
+                replay.modifiers.setdefault(pid, []).append(value)
         elif key == "action_state_changes.item":
             if not isinstance(value, dict):
                 continue
@@ -147,6 +160,10 @@ def load_replay(source: Export, match_id: str) -> "Replay":
         elif key != "match_id":
             replay.info[key] = value
     replay.frame_ticks = sorted(replay.frames)
+    for entries in replay.controls.values():
+        entries.sort(key=lambda x: x[0])
+    for modifiers in replay.modifiers.values():
+        modifiers.sort(key=lambda x: x["start_tick"])
     for player_id, events in replay.events.items():
         events.sort(key=lambda event: event["tick"])
         replay.event_ticks[player_id] = [event["tick"] for event in events]
@@ -169,6 +186,8 @@ class Replay:
         self.frame_ticks: list[int] = []
         self.events: dict[int, list[dict]] = {}
         self.event_ticks: dict[int, list[int]] = {}
+        self.controls: dict[int, list[tuple[int, int | None]]] = {}
+        self.modifiers: dict[int, list[dict]] = {}
         self.action_changes: dict[int, dict[tuple[str, int], list[tuple[int, dict | None]]]] = {}
 
     def player(self, player_id: int) -> dict:
@@ -230,7 +249,7 @@ class Replay:
                 continue
             observed_tick, state = changes[index]
             if state is not None:
-                fields = ("entity_class", "cooldown_seconds", "charges", "frozen_cooldown", "indefinite_cooldown")
+                fields = ("entity_class", "cooldown_seconds", "charges", "frozen_cooldown", "indefinite_cooldown", "mana_cost", "hidden")
                 states.append({"kind": kind, "slot": slot, "observed_tick": observed_tick, **{key: state.get(key) for key in fields}})
         return {"requested_tick": tick, "actions": states}
 
@@ -239,7 +258,7 @@ class Replay:
         target = next((hero for hero in heroes if hero.get("player_id") == player_id), None)
         target_state = None
         if target and target.get("entity_index") is not None:
-            target_state = {key: target.get(key) for key in ("entity_index", "position", "health", "max_health", "mana", "level", "life_state", "reincarnating")}
+            target_state = {key: target.get(key) for key in ("entity_index", "position", "health", "max_health", "mana", "max_mana", "level", "life_state", "reincarnating")}
         team = self.players[player_id]["team"]
         others = []
         for hero in heroes:

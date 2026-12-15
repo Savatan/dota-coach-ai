@@ -21,6 +21,8 @@ type actionState struct {
 	EntitySerial       int32    `json:"entity_serial"`
 	EntityClass        string   `json:"entity_class"`
 	Level              *int32   `json:"level"`
+	ManaCost           *int32   `json:"mana_cost"`
+	Hidden             *bool    `json:"hidden"`
 	CooldownSeconds    *float32 `json:"cooldown_seconds"`
 	CooldownLength     *float32 `json:"cooldown_length_seconds"`
 	Charges            *int32   `json:"charges"`
@@ -110,9 +112,12 @@ func readActionState(entity *manta.Entity, kind string) *actionState {
 		chargeField = "m_iCurrentCharges"
 	}
 	charges, hasCharges := entity.GetInt32(chargeField)
+	cost, hasCost := entity.GetInt32("m_iManaCost")
 	return &actionState{
 		EntityIndex: entity.GetIndex(), EntitySerial: entity.GetSerial(), EntityClass: entity.GetClassName(),
 		Level:              known(entity.GetInt32("m_iLevel")),
+		ManaCost:           known(cost, hasCost && cost >= 0),
+		Hidden:             known(entity.GetBool("m_bHidden")),
 		CooldownSeconds:    nonnegativeFloat(entity.GetFloat32("m_fCooldown")),
 		CooldownLength:     nonnegativeFloat(entity.GetFloat32("m_flCooldownLength")),
 		Charges:            known(charges, hasCharges && charges >= 0),

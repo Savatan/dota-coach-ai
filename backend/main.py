@@ -14,6 +14,8 @@ from fastapi.staticfiles import StaticFiles
 
 from .analysis import checkpoint_observations
 from .dota_brain.decision_evaluator import analyze
+from .dota_brain.conditions import action_context, effects
+from .dota_brain.context_builder import Timeline
 from .media import VIDEO_TYPES, ClipStore
 from .import_replay import ReplayImporter
 from .replays import ReplayStore
@@ -118,6 +120,12 @@ def create_app(storage: Path | None = None, serve_frontend: bool = True, render_
                          role: Annotated[int | None, Query(ge=1, le=5)] = None,
                          include_context: bool = False):
         return analyze(read_replay(match_id), player_id, episode_id, role, include_context)
+
+    @app.get(player_path + "/context")
+    def player_context(match_id: str, player_id: int, tick: Annotated[int, Query(ge=0)]):
+        timeline = Timeline(read_replay(match_id), player_id)
+        return {**action_context(timeline, tick), "visibility": None,
+                "modifiers": effects(timeline, max(0, tick-timeline.ticks(30)), tick+1)}
 
     @app.get(player_path + "/state")
     def state(match_id: str, player_id: int, tick: Annotated[int, Query(ge=0)]):

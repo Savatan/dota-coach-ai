@@ -2,6 +2,7 @@
 from dataclasses import asdict
 
 from .context_builder import Timeline
+from .conditions import LABELS, effects
 from .evidence import Assessment, Evidence, unknown
 from .models import VERSION
 from .rules import RULES, repeated, critical_cast, wasted
@@ -49,10 +50,26 @@ def describe(timeline, review, results):
             facts.append(Evidence(d.tick, "combat_events", "Получен урон. Это ориентир для просмотра, команда игрока неизвестна."))
         before = [f for f in review.frames if 0 < d.tick - f["tick"] <= review.ticks(1.2)]
         if before and (h := before[-1]["hero"]):
-            values = [f"{label} {h[k]:g}" for k, label in (("health", "HP"), ("mana", "MP"), ("level", "Уровень"))
+            values = [f"{label} {h[k]:.1f}".removesuffix(".0") for k, label in (("health", "HP"), ("mana", "MP"), ("max_mana", "Макс. MP"), ("level", "Уровень"))
                       if h.get(k) is not None]
             if values:
                 facts.append(Evidence(before[-1]["tick"], "hero_states", " · ".join(values)))
+        control = (review.before_action or {}).get("control")
+        if control:
+            labels = [LABELS[k] for k, active in control["flags"].items() if active]
+            if labels:
+                facts.append(Evidence(d.tick - 1, "control_changes", "Перед ориентиром — " + ", ".join(labels) + "."))
+                flags = control["flags"]
+                if flags["stunned"] or flags["hexed"] or flags["silenced"] and flags["muted"]:
+                    detail = "Действовали ограничения на обычное применение способностей и предметов."
+                elif flags["silenced"]:
+                    detail = "Безмолвие ограничивает обычные заклинания. Запрет предметов не отмечен."
+                elif flags["muted"]:
+                    detail = "Обычное применение активных предметов ограничено."
+                else:
+                    detail = None
+                if detail:
+                    facts.append(Evidence(d.tick - 1, "control_changes", detail))
     findings = [r for r in results if r.status in SIGNALS]
     return dict(schema_version=VERSION, match_id=info["match_id"], player_id=timeline.pid,
                 hero=player.get("hero"), hero_id=player.get("hero_id"), role=timeline.role,
@@ -61,6 +78,7 @@ def describe(timeline, review, results):
                 decision_time_seconds=d.time_seconds if d else None,
                 event_tick=event["tick"], game_time_seconds=event.get("game_time_seconds"),
                 facts=[asdict(x) for x in facts], model_prediction=None,
+                control_before=(review.before_action or {}).get("control"),
                 priority="high" if any(r.priority == "high" for r in findings) else "normal" if findings else None,
                 source="expert_rule", rules=[dict(title=TITLES[r.category], **asdict(r)) for r in results])
 
@@ -82,6 +100,12 @@ def analyze(replay, pid, episode_id, role=None, include_context=False):
     for review, results in reviews(timeline):
         if review.event["id"] == episode_id:
             report = describe(timeline, review, results)
+            t = review.event["tick"]
+            if timeline.dt:
+                report["modifiers"] = effects(timeline, t - timeline.ticks(15), t+1)
+                report["control_log"] = [
+                    dict(tick=c["tick"], labels=[LABELS[k] for k, v in c["flags"].items() if v]
+                         if c["flags"] is not None else None) for c in review.controls]
             if include_context:
                 report["context"] = timeline.context(review)
             return report

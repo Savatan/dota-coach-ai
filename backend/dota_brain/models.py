@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-VERSION = "dota-brain/1.0"
+VERSION = "dota-brain/1.1"
 USES = ("ability_cast", "item_use")
 
 
@@ -42,6 +42,8 @@ class Review:
     interval: float | None
     opportunities: tuple[Opportunity, ...] = ()
     previous: tuple[dict, ...] = ()
+    before_action: dict | None = None
+    controls: tuple[dict, ...] = ()
 
     def ticks(self, seconds):
         return round(seconds / self.interval)

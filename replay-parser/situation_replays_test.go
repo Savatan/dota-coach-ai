@@ -36,6 +36,7 @@ func TestSituationsOnSteamReplays(t *testing.T) {
 			if err := json.NewDecoder(file).Decode(&match); err != nil {
 				t.Fatal(err)
 			}
+			assertContextExport(t, &match)
 			if match.MatchID != fixture.matchID || match.SchemaVersion != 2 || len(match.Players) != 10 ||
 				match.TargetPlayer == nil || match.TargetPlayer.Hero != fixture.hero || match.TargetPlayer.HeroID == nil ||
 				match.TargetPlayer.SteamID64 == nil || match.TickIntervalSeconds == nil {

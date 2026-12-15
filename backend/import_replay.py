@@ -47,8 +47,12 @@ class ReplayImporter:
                             raise HTTPException(422, "Выберите оригинальную демку Dota 2 в формате Source 2 (.dem).")
                     await asyncio.to_thread(self.parse, replay, export)
                     stat = export.stat()
-                    match_id = export_header(Export(export, stat.st_size, stat.st_mtime_ns))["match_id"]
-                    existing = match_id in self.replays.catalog()
+                    header = export_header(Export(export, stat.st_size, stat.st_mtime_ns))
+                    match_id = header["match_id"]
+                    previous = self.replays.catalog().get(match_id)
+                    version = header.get("context_version") or 0
+                    upgrade = previous and version > (previous[0].get("context_version") or 0)
+                    existing = previous is not None and not upgrade
                     if self.keep_demo:
                         originals = self.replays.storage / "demos"
                         originals.mkdir(exist_ok=True)
@@ -57,7 +61,8 @@ class ReplayImporter:
                         except FileExistsError:
                             pass
                     if not existing:
-                        destination = self.replays.storage / f"match-{match_id}.json"
+                        suffix = f"-context{version}" if upgrade else ""
+                        destination = self.replays.storage / f"match-{match_id}{suffix}.json"
                         try:
                             destination.hardlink_to(export)
                         except FileExistsError:

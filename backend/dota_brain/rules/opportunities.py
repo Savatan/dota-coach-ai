@@ -1,5 +1,6 @@
 """Rules requiring independent, tick-specific validation beyond the v2 log."""
 from ..evidence import Evidence, finding, negative, unknown
+from ..conditions import LABELS, restrictions
 
 
 def proof(r, kind):
@@ -10,10 +11,18 @@ def proof(r, kind):
 
 
 def omission(r, kind, key):
+    context = r.before_action or {}
+    control = context.get("control")
+    blocked = restrictions(control, kind)
+    if blocked:
+        labels = ", ".join(LABELS[name] for name in blocked)
+        return unknown(key, f"Перед ориентиром действует ограничение ({labels}). "
+                       "Нужна проверка исключений для конкретного действия и времени на применение")
     p = proof(r, kind)
     if not p or p.usable is None or p.unused is None or not p.entity_class:
         return unknown(key, "Проверенная защитная функция и соответствие слота журналу",
                        "Стоимость, заряды, цель, дальность и время на применение",
+                       "Исключения и условия применения конкретного действия" if control else
                        "Контроль, безмолвие и запреты на применение")
     if not p.usable or not p.unused:
         return negative(key, "Действие недоступно или уже выполнено.")
@@ -24,6 +33,9 @@ def omission(r, kind, key):
                  and s["entity_class"] == p.entity_class and s["observed_tick"] < p.tick), None)
     if not slot or (kind == "item" and p.slot not in range(6)):
         return unknown(key, "Подтверждённый активный слот")
+    if slot.get("hidden") is True or (slot.get("mana_cost") is not None and
+            context.get("mana") is not None and slot["mana_cost"] > context["mana"]):
+        return unknown(key, "Скрытый слот или нехватка маны по снимку. Нужна проверка в момент применения")
     expected = dict(activated=True, frozen_cooldown=False, indefinite_cooldown=False, in_ability_phase=False)
     if (slot.get("cooldown_seconds") != 0 or any(slot.get(k) is not v for k, v in expected.items())
             or kind == "ability" and not (slot.get("level") or 0) > 0):

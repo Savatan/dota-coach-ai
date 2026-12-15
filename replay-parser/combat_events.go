@@ -9,19 +9,21 @@ import (
 )
 
 type combatEvent struct {
-	Tick          uint32       `json:"tick"`
-	TimeSeconds   *float32     `json:"time_seconds"`
-	Kind          string       `json:"kind"`
-	Source        *combatActor `json:"source"`
-	Target        *combatActor `json:"target"`
-	Name          *string      `json:"name"`
-	DamageSource  *string      `json:"damage_source"`
-	DamageAmount  *uint32      `json:"damage_amount"`
-	TargetHealth  *int32       `json:"target_health"`
-	AbilityLevel  *uint32      `json:"ability_level"`
-	ToggleOn      *bool        `json:"toggle_on"`
-	ToggleOff     *bool        `json:"toggle_off"`
-	combatLogTime *float32
+	Tick           uint32       `json:"tick"`
+	TimeSeconds    *float32     `json:"time_seconds"`
+	Kind           string       `json:"kind"`
+	Source         *combatActor `json:"source"`
+	Target         *combatActor `json:"target"`
+	Name           *string      `json:"name"`
+	DamageSource   *string      `json:"damage_source"`
+	DamageAmount   *uint32      `json:"damage_amount"`
+	TargetHealth   *int32       `json:"target_health"`
+	AbilityLevel   *uint32      `json:"ability_level"`
+	ToggleOn       *bool        `json:"toggle_on"`
+	ToggleOff      *bool        `json:"toggle_off"`
+	VisibleRadiant *bool        `json:"visible_radiant,omitempty"`
+	VisibleDire    *bool        `json:"visible_dire,omitempty"`
+	combatLogTime  *float32
 }
 
 type combatActor struct {
@@ -58,7 +60,8 @@ func decodeCombatEvent(tick uint32, entry *dota.CMsgDOTACombatLogEntry, lookup f
 	if entry.Type == nil {
 		return nil
 	}
-	event := combatEvent{Tick: tick, combatLogTime: entry.Timestamp}
+	event := combatEvent{Tick: tick, combatLogTime: entry.Timestamp,
+		VisibleRadiant: entry.IsVisibleRadiant, VisibleDire: entry.IsVisibleDire}
 	switch entry.GetType() {
 	case dota.DOTA_COMBATLOG_TYPES_DOTA_COMBATLOG_DAMAGE:
 		event.Kind = "damage"
