@@ -5,6 +5,7 @@ from .context_builder import Timeline
 from .conditions import LABELS, effects
 from .evidence import Assessment, Evidence, unknown
 from .models import VERSION
+from .decisions import alternatives
 from .rules import RULES, repeated, critical_cast, wasted
 
 TITLES = {key: title for key, (_, title) in RULES.items()}
@@ -102,6 +103,7 @@ def analyze(replay, pid, episode_id, role=None, include_context=False):
             report = describe(timeline, review, results)
             t = review.event["tick"]
             if timeline.dt:
+                report["alternatives"] = alternatives(timeline, review)
                 report["modifiers"] = effects(timeline, t - timeline.ticks(15), t+1)
                 report["control_log"] = [
                     dict(tick=c["tick"], labels=[LABELS[k] for k, v in c["flags"].items() if v]

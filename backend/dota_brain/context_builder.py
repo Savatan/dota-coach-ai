@@ -54,7 +54,7 @@ class Timeline:
             if i < 0 or not changes[i][1]:
                 continue
             observed, state = changes[i]
-            fields = ("entity_class", "level", "mana_cost", "hidden", "cooldown_seconds", "charges", "activated",
+            fields = ("entity_class", "entity_index", "entity_serial", "level", "mana_cost", "hidden", "cooldown_seconds", "charges", "activated",
                       "frozen_cooldown", "indefinite_cooldown", "in_ability_phase")
             slots.append(dict(kind=kind, slot=slot, observed_tick=observed,
                               **{k: state.get(k) for k in fields}))

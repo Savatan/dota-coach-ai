@@ -1,5 +1,6 @@
 """Only data available strictly before a cut belongs in a feature vector."""
 from .models import USES
+from .decisions import decision_features
 from .conditions import control_at, control_window, check_slot
 
 
@@ -63,4 +64,4 @@ def features(timeline, tick):
                 events=[item for e in events if (item := self_event(e, pid)) is not None],
                 control=control, control_history=control_window(timeline, max(0, tick-timeline.ticks(30)), tick),
                 action_constraints=[check_slot(slot, hero, control) for slot in slots],
-                slots=slots, windows=windows)
+                slots=slots, windows=windows, **decision_features(timeline, tick))

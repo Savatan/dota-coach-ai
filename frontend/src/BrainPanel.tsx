@@ -1,4 +1,5 @@
 import { actionName, clock } from './replay';
+import { DecisionWindows, type Alternatives } from './DecisionWindows';
 
 type Evidence = { tick: number; source: string; detail: string };
 type Rule = {
@@ -7,6 +8,7 @@ type Rule = {
   alternatives: string[]; confidence: 'limited' | 'direct' | null;
 };
 export type Analysis = {
+  alternatives?: Alternatives;
   control_log?: { tick: number; labels: string[] | null }[];
   modifiers?: { name: string | null; category: 'buff' | 'debuff' | null; start_tick: number; end_tick: number | null }[];
   decision_tick: number | null; decision_time_seconds: number | null; decision_basis: string | null;
@@ -28,12 +30,13 @@ export function BrainPanel({ report, start, end, jump }: {
   const { decision_tick: point, rules, facts } = report;
   const signals = rules.filter(rule => rule.confidence);
   const rest = rules.filter(rule => !rule.confidence);
+  const link = (tick: number) => tick >= start && tick <= end
+    ? <button type="button" className="jump-button" title="Перейти к тику" onClick={() => jump(tick)}>{tick}</button>
+    : <span>Тик {tick}</span>;
   const evidence = (items: Evidence[]) => items.map(({ tick, source, detail }, index) => {
     const text = detail.replace(/\b[a-z]+(?:_[a-z0-9]+)+\b/g, name => actionName(name, report.hero));
     return <div key={index} className="brain-fact">
-      {tick >= start && tick <= end
-        ? <button type="button" className="jump-button" title="Перейти к тику" onClick={() => jump(tick)}>{tick}</button>
-        : <span>Тик {tick}</span>}
+      {link(tick)}
       <span>{sources[source] ?? source} · {text}</span>
     </div>;
   });
@@ -55,6 +58,7 @@ export function BrainPanel({ report, start, end, jump }: {
         {report.decision_basis === 'action' ? 'К действию' : 'К получению урона'} · {clock(report.decision_time_seconds, true)} · тик {point}
       </button>}
       {evidence(facts)}
+      {report.alternatives && <DecisionWindows data={report.alternatives} hero={report.hero} link={link} />}
       {!!report.control_log?.length && <details>
         <summary>Контроль и эффекты перед событием</summary>
         <div className="brain-muted">Состояние на начало окна и изменения до события. Контроль может быть частью собственной способности.</div>
@@ -68,7 +72,7 @@ export function BrainPanel({ report, start, end, jump }: {
       </details>}
       {signals.map(assessment)}
       {!signals.some(rule => rule.possible_mistake) && <div className="brain-rule">Оснований считать решение ошибкой нет.</div>}
-      {!signals.some(rule => rule.alternatives.length) && <div className="brain-muted">Доступные альтернативы не подтверждены.</div>}
+      {!report.alternatives && !signals.some(rule => rule.alternatives.length) && <div className="brain-muted">Доступные альтернативы не подтверждены.</div>}
       {rest.length > 0 && <details><summary>Остальные проверки и ограничения ({rest.length})</summary>
         {rest.map(assessment)}
       </details>}

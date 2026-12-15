@@ -11,7 +11,7 @@ from ijson.common import ObjectBuilder
 
 
 HEADER_FIELDS = {"match_id", "schema_version", "context_version", "game_build", "last_tick"}
-DETAIL_FIELDS = HEADER_FIELDS | {"patch_version", "tick_interval_seconds"}
+DETAIL_FIELDS = HEADER_FIELDS | {"patch_version", "tick_interval_seconds", "game_mode", "end_time_unix"}
 
 
 @dataclass(frozen=True)
@@ -114,7 +114,7 @@ def actors(event: dict) -> tuple[int | None, int | None]:
 def load_replay(source: Export, match_id: str) -> "Replay":
     replay = Replay(match_id)
     keys = DETAIL_FIELDS | {"target_player", "players.item", "hero_deaths.item", "hero_states.item", "combat_events.item", "action_state_changes.item", "situations.item"}
-    keys.update(("control_changes.item", "modifier_intervals.item"))
+    keys.update(("control_changes.item", "modifier_intervals.item", "player_orders.item"))
     for key, value in records(source.path, keys):
         if key == "players.item":
             player = public_player(value)
@@ -132,6 +132,10 @@ def load_replay(source: Export, match_id: str) -> "Replay":
                 event = event_projection(value)
                 for player_id in set(actors(event)) - {None}:
                     replay.events.setdefault(player_id, []).append(event)
+        elif key == "player_orders.item" and isinstance(value, dict):
+            pid, tick = value.get("player_id"), value.get("tick")
+            if type(pid) is int and type(tick) is int and isinstance(value.get("order"), str):
+                replay.orders.setdefault(pid, []).append(value)
         elif key == "control_changes.item" and isinstance(value, dict):
             pid, tick, mask = value.get("player_id"), value.get("tick"), value.get("mask")
             if type(pid) is int and type(tick) is int:
@@ -160,6 +164,8 @@ def load_replay(source: Export, match_id: str) -> "Replay":
         elif key != "match_id":
             replay.info[key] = value
     replay.frame_ticks = sorted(replay.frames)
+    for orders in replay.orders.values():
+        orders.sort(key=lambda x: x["tick"])
     for entries in replay.controls.values():
         entries.sort(key=lambda x: x[0])
     for modifiers in replay.modifiers.values():
@@ -187,6 +193,7 @@ class Replay:
         self.events: dict[int, list[dict]] = {}
         self.event_ticks: dict[int, list[int]] = {}
         self.controls: dict[int, list[tuple[int, int | None]]] = {}
+        self.orders: dict[int, list[dict]] = {}
         self.modifiers: dict[int, list[dict]] = {}
         self.action_changes: dict[int, dict[tuple[str, int], list[tuple[int, dict | None]]]] = {}
 

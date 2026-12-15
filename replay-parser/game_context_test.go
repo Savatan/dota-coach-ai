@@ -1,8 +1,10 @@
 package main
 
 import (
-	"github.com/dotabuff/manta/dota"
+	"strings"
 	"testing"
+
+	"github.com/dotabuff/manta/dota"
 )
 
 func TestStateTransitionsRetainZeroAndLoss(t *testing.T) {
@@ -46,10 +48,26 @@ func TestModifierIdentityAndOpenEnd(t *testing.T) {
 
 func assertContextExport(t *testing.T, m *matchData) {
 	t.Helper()
-	if m.ContextVersion != 2 || len(m.Modifiers) == 0 || len(m.ControlChanges) == 0 {
+	if m.ContextVersion != 3 || len(m.Modifiers) == 0 || len(m.ControlChanges) == 0 || len(m.PlayerOrders) == 0 {
 		t.Fatal("missing extended context")
 	}
 	mana, cost, closed, visible := false, false, false, false
+	var movement, attack, spell, item bool
+	if m.GameMode == nil || m.EndTime == nil {
+		t.Fatal("missing demo metadata")
+	}
+	for _, o := range m.PlayerOrders {
+		if o.Tick > m.LastTick || o.PlayerID < 0 || strings.Contains(o.Action, "Courier") {
+			t.Fatalf("unexpected owner or tick: %+v", o)
+		}
+		movement = movement || o.Order == "MOVE_TO_POSITION" && o.X != nil && o.Y != nil
+		attack = attack || o.Order == "ATTACK_TARGET" && o.Target != nil
+		spell = spell || strings.HasPrefix(o.Action, "CDOTA_Ability_")
+		item = item || strings.HasPrefix(o.Action, "CDOTA_Item_")
+	}
+	if !movement || !attack || !spell || !item {
+		t.Fatalf("missing order type: movement=%v attack=%v spell=%v item=%v", movement, attack, spell, item)
+	}
 	for _, f := range m.HeroStates {
 		for _, h := range f.Heroes {
 			if h.MaxMana != nil && *h.MaxMana > 0 {

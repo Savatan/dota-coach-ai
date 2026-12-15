@@ -105,6 +105,7 @@
 .lesson-controls span { color: var(--muted); font-size: 12px; margin-left: auto; }
 .checkpoint { margin-top: 14px; }
 .brain-fact { display: flex; align-items: baseline; gap: 10px; margin: 5px 0; }
+.brain-fact input[type=range] { flex: 1; min-width: 64px; max-width: 360px; accent-color: #c96859; }
 .brain-fact > :first-child { min-width: 62px; font-variant-numeric: tabular-nums; }
 .brain-rule { margin-top: 12px; padding-top: 10px; border-top: 1px solid #ffffff1a; }
 .brain-muted { color: var(--muted); margin-top: 4px; }

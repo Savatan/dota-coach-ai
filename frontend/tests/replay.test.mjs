@@ -32,6 +32,15 @@ test('return journeys use the opposite edge regardless of the replay URL', () =>
   assert.equal(transitionKind(pages[2], new URL('#archive', pages[2])), null);
 });
 
+test('decision samples seek by demo tick and never extrapolate outside the original clip', () => {
+  for (const tick of [100, 150, 200, 320, 400]) {
+    const seconds = interpolate(clip.sync_points, tick, 'tick', 'video_seconds');
+    assert.equal(interpolate(clip.sync_points, seconds, 'video_seconds', 'tick'), tick);
+  }
+  assert.equal(interpolate(clip.sync_points, 99, 'tick', 'video_seconds'), null);
+  assert.equal(interpolate(clip.sync_points, 401, 'tick', 'video_seconds'), null);
+});
+
 test('repeat uses both anchors and the overlapping calibrated part of an episode', () => {
   assert.deepEqual(repeatBounds(clip, 80, 300, 20), { start: 1, end: 8 });
   assert.deepEqual(repeatBounds(clip, 250, 450, 12), { start: 5.5, end: 12 });

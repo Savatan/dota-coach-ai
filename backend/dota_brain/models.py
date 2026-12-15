@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-VERSION = "dota-brain/1.1"
+VERSION = "dota-brain/1.2"
 USES = ("ability_cast", "item_use")
 
 

@@ -37,6 +37,7 @@ type contextCollector struct {
 	selected map[uint32]int32
 	last     map[int32]*uint8
 	pending  []*dota.CDOTAModifierBuffTableEntry
+	orders   []*dota.CDOTAUserMsg_SpectatorPlayerUnitOrders
 	open     map[modifierKey]int
 }
 
@@ -45,6 +46,10 @@ func newContextCollector(p *manta.Parser, match *matchData) *contextCollector {
 		last: make(map[int32]*uint8), open: make(map[modifierKey]int)}
 	p.OnModifierTableEntry(func(e *dota.CDOTAModifierBuffTableEntry) error {
 		c.pending = append(c.pending, e)
+		return nil
+	})
+	p.Callbacks.OnCDOTAUserMsg_SpectatorPlayerUnitOrders(func(e *dota.CDOTAUserMsg_SpectatorPlayerUnitOrders) error {
+		c.orders = append(c.orders, e)
 		return nil
 	})
 	return c
@@ -100,6 +105,11 @@ func (c *contextCollector) observePacket(p *manta.Parser, active map[*manta.Enti
 		c.modifier(p.Tick, e, func(idx int32) (string, bool) { return p.LookupStringByIndex("ModifierNames", idx) })
 	}
 	clear(c.pending)
+	for _, msg := range c.orders {
+		c.recordOrder(p, msg)
+	}
+	clear(c.orders)
+	c.orders = c.orders[:0]
 	c.pending = c.pending[:0]
 }
 

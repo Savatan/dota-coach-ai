@@ -14,10 +14,13 @@ import (
 type matchData struct {
 	SchemaVersion       int                 `json:"schema_version"`
 	ContextVersion      int                 `json:"context_version"`
+	GameMode            *int32              `json:"game_mode"`
+	EndTime             *uint32             `json:"end_time_unix"`
 	MatchID             uint64              `json:"match_id,string,omitempty"`
 	GameBuild           uint32              `json:"game_build"`
 	LastTick            uint32              `json:"last_tick"`
 	Players             []player            `json:"players"`
+	PlayerOrders        []playerOrder       `json:"player_orders"`
 	HeroKills           []heroKill          `json:"hero_kills"`
 	HeroDeaths          []heroDeath         `json:"hero_deaths"`
 	HeroStates          []heroStateFrame    `json:"hero_states"`
@@ -69,7 +72,8 @@ type heroDeath struct {
 func collectMatchData(parser *manta.Parser) *matchData {
 	match := &matchData{
 		SchemaVersion:  2,
-		ContextVersion: 2,
+		ContextVersion: 3,
+		PlayerOrders:   []playerOrder{},
 		ControlChanges: []controlChange{},
 		Modifiers:      []modifierInterval{},
 		Players:        []player{},
@@ -83,6 +87,7 @@ func collectMatchData(parser *manta.Parser) *matchData {
 	parser.Callbacks.OnCDemoFileInfo(func(message *dota.CDemoFileInfo) error {
 		if info := message.GetGameInfo().GetDota(); info != nil {
 			match.MatchID = info.GetMatchId()
+			match.GameMode, match.EndTime = info.GameMode, info.EndTime
 			match.roster = info.GetPlayerInfo()
 		}
 		return nil
